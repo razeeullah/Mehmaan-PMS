@@ -6,10 +6,10 @@ import { nightsBetween } from "@/lib/core";
 // Public direct-booking endpoint (pilot hotel).
 // Production: resolve hotel by slug, add rate limiting + captcha + advance payment.
 export async function POST(req: Request) {
-  const hotel = ensureSeed();
+  const hotel = await ensureSeed();
   const body = await req.json().catch(() => ({}));
   try {
-    const { reservation, room, roomType } = createBooking(hotel.id, {
+    const { reservation, room, roomType } = await createBooking(hotel.id, {
       guestName: body.guestName, phone: body.phone,
       checkIn: body.checkIn, checkOut: body.checkOut,
       roomTypeId: body.roomTypeId, guests: body.guests,

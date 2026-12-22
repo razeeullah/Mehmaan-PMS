@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   try {
     const customRate = Number(body.customRate);
-    const { room } = createBooking(session.hotelId, {
+    const { room } = await createBooking(session.hotelId, {
       guestName: body.guestName, phone: body.phone,
       checkIn: body.checkIn, checkOut: body.checkOut,
       roomTypeId: body.roomTypeId, guests: body.guests,

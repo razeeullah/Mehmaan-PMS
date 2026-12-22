@@ -10,10 +10,10 @@ export async function GET(req: Request) {
   if (!checkIn || !checkOut || checkOut <= checkIn) {
     return NextResponse.json({ error: "Invalid dates." }, { status: 400 });
   }
-  const hotel = ensureSeed();
-  const roomTypes = repo.roomTypes(hotel.id);
-  const rooms = repo.rooms(hotel.id).filter((r) => r.maintenance === 0);
-  const active = repo.reservations(hotel.id)
+  const hotel = await ensureSeed();
+  const roomTypes = await repo.roomTypes(hotel.id);
+  const rooms = (await repo.rooms(hotel.id)).filter((r) => r.maintenance === 0);
+  const active = (await repo.reservations(hotel.id))
     .filter((r) => ["confirmed", "checked_in"].includes(r.status))
     .map((r) => ({ ...r, charges: [], payments: [] }));
 

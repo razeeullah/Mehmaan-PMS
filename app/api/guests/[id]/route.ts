@@ -13,11 +13,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (typeof vip !== "boolean") {
     return NextResponse.json({ error: "Invalid VIP flag." }, { status: 400 });
   }
-  const guest = repo.guestById(id);
+  const guest = await repo.guestById(id);
   if (!guest || guest.hotelId !== session.hotelId) {
     return NextResponse.json({ error: "Guest not found." }, { status: 404 });
   }
-  repo.setGuestVip(session.hotelId, id, vip ? 1 : 0);
-  audit(session.hotelId, session, `Guest ${guest.name} ${vip ? "marked VIP" : "removed from VIP"}`);
+  await repo.setGuestVip(session.hotelId, id, vip ? 1 : 0);
+  await audit(session.hotelId, session, `Guest ${guest.name} ${vip ? "marked VIP" : "removed from VIP"}`);
   return NextResponse.json({ ok: true });
 }

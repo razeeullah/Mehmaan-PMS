@@ -10,21 +10,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   const { id } = await params;
   const { action } = await req.json().catch(() => ({}));
-  const reservation = repo.reservationById(session.hotelId, id);
+  const reservation = await repo.reservationById(session.hotelId, id);
   if (!reservation) return NextResponse.json({ error: "Reservation not found." }, { status: 404 });
-  const guest = repo.guestById(reservation.guestId);
-  const room = repo.roomById(session.hotelId, reservation.roomId);
+  const guest = await repo.guestById(reservation.guestId);
+  const room = await repo.roomById(session.hotelId, reservation.roomId);
 
   if (action === "checkin" && reservation.status === "confirmed") {
-    repo.setReservationStatus(id, "checked_in");
-    audit(session.hotelId, session, `${guest?.name} checked in (Room ${room?.number})`);
+    await repo.setReservationStatus(id, "checked_in");
+    await audit(session.hotelId, session, `${guest?.name} checked in (Room ${room?.number})`);
   } else if (action === "checkout" && reservation.status === "checked_in") {
-    repo.setReservationStatus(id, "checked_out");
-    repo.setHousekeeping(reservation.roomId, "dirty");
-    audit(session.hotelId, session, `${guest?.name} checked out (Room ${room?.number})`);
+    await repo.setReservationStatus(id, "checked_out");
+    await repo.setHousekeeping(reservation.roomId, "dirty");
+    await audit(session.hotelId, session, `${guest?.name} checked out (Room ${room?.number})`);
   } else if (action === "cancel" && reservation.status === "confirmed") {
-    repo.setReservationStatus(id, "cancelled");
-    audit(session.hotelId, session, `Booking cancelled: ${guest?.name}`);
+    await repo.setReservationStatus(id, "cancelled");
+    await audit(session.hotelId, session, `Booking cancelled: ${guest?.name}`);
   } else {
     return NextResponse.json({ error: "That action is not valid for this booking." }, { status: 400 });
   }

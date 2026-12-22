@@ -4,18 +4,18 @@ import { addDays, todayISO, toPaisa, nightsBetween } from "./core";
 
 // Seeds the pilot hotel (Grand Montis, real published rates; demo guests/rooms)
 // plus demo staff logins. Runs once; safe to call on every request.
-export function ensureSeed(): Hotel {
-  const existing = repo.hotelBySlug("grand-montis");
+export async function ensureSeed(): Promise<Hotel> {
+  const existing = await repo.hotelBySlug("grand-montis");
   if (existing) return existing;
 
-  return transaction(() => {
+  return transaction(async () => {
     const hotel: Hotel = {
       id: newId(), slug: "grand-montis", name: "Grand Montis Hotel (pilot)",
       city: "Thandiani, Abbottabad", address: "Main Thandiani Road, Gali Banian, Abbottabad",
       phone: "+92 335 0000996", whatsapp: "+92 335 0000996", currency: "PKR",
       checkInTime: "14:00", checkOutTime: "12:00", createdAt: nowISO(),
     };
-    repo.insertHotel(hotel);
+    await repo.insertHotel(hotel);
 
     const users: [string, string, string, string][] = [
       ["Owner", "owner@mehmaan.pk", "owner123", "OWNER"],
@@ -23,7 +23,7 @@ export function ensureSeed(): Hotel {
       ["Housekeeping", "housekeeping@mehmaan.pk", "clean123", "HOUSEKEEPING"],
     ];
     for (const [name, email, password, role] of users) {
-      repo.insertUser({ id: newId(), hotelId: hotel.id, name, email, passwordHash: hashPassword(password), role });
+      await repo.insertUser({ id: newId(), hotelId: hotel.id, name, email, passwordHash: hashPassword(password), role });
     }
 
     const typeDefs: [string, number, number][] = [
@@ -33,7 +33,7 @@ export function ensureSeed(): Hotel {
     const types: Record<string, { id: string; baseRate: number }> = {};
     for (const [name, rate, capacity] of typeDefs) {
       const t = { id: newId(), hotelId: hotel.id, name, baseRate: toPaisa(rate), capacity };
-      repo.insertRoomType(t);
+      await repo.insertRoomType(t);
       types[name] = t;
     }
 
@@ -50,7 +50,7 @@ export function ensureSeed(): Hotel {
         id: newId(), hotelId: hotel.id, roomTypeId: types[typeName].id,
         number, floor: number[0], housekeeping, maintenance,
       };
-      repo.insertRoom(room);
+      await repo.insertRoom(room);
       rooms[number] = room;
     }
 
@@ -69,7 +69,7 @@ export function ensureSeed(): Hotel {
 
     for (const d of demo) {
       const guest = { id: newId(), hotelId: hotel.id, name: d.guest, phone: d.phone, email: null };
-      repo.insertGuest(guest);
+      await repo.insertGuest(guest);
       const checkIn = addDays(t, d.inOff), checkOut = addDays(t, d.outOff);
       const rate = types[d.type].baseRate;
       const reservation = {
@@ -77,21 +77,21 @@ export function ensureSeed(): Hotel {
         checkIn, checkOut, guests: d.type === "Family Executive" ? 4 : 2,
         status: d.status, source: d.source, ratePerNight: rate, createdAt: nowISO(),
       };
-      repo.insertReservation(reservation);
-      repo.insertCharge({
+      await repo.insertReservation(reservation);
+      await repo.insertCharge({
         id: newId(), hotelId: hotel.id, reservationId: reservation.id,
         label: `Room ${nightsBetween(checkIn, checkOut)} night(s)`,
         amount: rate * nightsBetween(checkIn, checkOut),
       });
       for (const [label, amount] of d.extra || []) {
-        repo.insertCharge({ id: newId(), hotelId: hotel.id, reservationId: reservation.id, label, amount: toPaisa(amount) });
+        await repo.insertCharge({ id: newId(), hotelId: hotel.id, reservationId: reservation.id, label, amount: toPaisa(amount) });
       }
       for (const [method, amount] of d.payments || []) {
-        repo.insertPayment({ id: newId(), hotelId: hotel.id, reservationId: reservation.id, method, amount: toPaisa(amount) });
+        await repo.insertPayment({ id: newId(), hotelId: hotel.id, reservationId: reservation.id, method, amount: toPaisa(amount) });
       }
     }
 
-    repo.insertAudit(hotel.id, null, "System", "Pilot workspace seeded");
+    await repo.insertAudit(hotel.id, null, "System", "Pilot workspace seeded");
     return hotel;
   });
 }

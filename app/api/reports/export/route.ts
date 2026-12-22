@@ -13,7 +13,7 @@ export async function GET() {
   if (!session || !["OWNER", "MANAGER", "ACCOUNTANT", "FRONT_DESK"].includes(session.role)) {
     return NextResponse.json({ error: "Not authorized." }, { status: 403 });
   }
-  const { reservations } = getHotelState(session.hotelId);
+  const { reservations } = await getHotelState(session.hotelId);
   const header = ["ReservationID", "Guest", "Phone", "Room", "RoomType", "CheckIn", "CheckOut", "Status", "Source", "ChargesPKR", "PaidPKR", "BalancePKR"];
   const lines = [header.join(",")];
 

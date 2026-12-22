@@ -13,9 +13,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (typeof maintenance !== "boolean") {
     return NextResponse.json({ error: "Invalid maintenance flag." }, { status: 400 });
   }
-  const room = repo.roomById(session.hotelId, id);
+  const room = await repo.roomById(session.hotelId, id);
   if (!room) return NextResponse.json({ error: "Room not found." }, { status: 404 });
-  repo.setRoomMaintenance(id, maintenance ? 1 : 0);
-  audit(session.hotelId, session, `Room ${room.number} ${maintenance ? "marked Out of Order (Maintenance)" : "restored to service"}`);
+  await repo.setRoomMaintenance(id, maintenance ? 1 : 0);
+  await audit(session.hotelId, session, `Room ${room.number} ${maintenance ? "marked Out of Order (Maintenance)" : "restored to service"}`);
   return NextResponse.json({ ok: true });
 }

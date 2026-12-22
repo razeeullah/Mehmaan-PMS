@@ -10,7 +10,7 @@
     "@types/react-dom": "^19.2.0",
     "typescript": "^5.9.0"
   },
-  "name": "mehmaan-pms-app",
+  "name": "mehmaan-pms",
   "private": true,
   "scripts": {
     "dev": "next dev",

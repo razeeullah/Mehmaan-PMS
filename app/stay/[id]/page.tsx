@@ -7,17 +7,17 @@ export const dynamic = "force-dynamic";
 
 export default async function StayPortalPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const reservation = repo.reservationPublicById(id);
+  const reservation = await repo.reservationPublicById(id);
   if (!reservation) notFound();
 
-  const hotel = repo.hotelById(reservation.hotelId);
-  const guest = repo.guestById(reservation.guestId);
-  const room = repo.roomById(reservation.hotelId, reservation.roomId);
-  const roomType = room ? repo.roomTypeById(reservation.hotelId, room.roomTypeId) : undefined;
+  const hotel = await repo.hotelById(reservation.hotelId);
+  const guest = await repo.guestById(reservation.guestId);
+  const room = await repo.roomById(reservation.hotelId, reservation.roomId);
+  const roomType = room ? await repo.roomTypeById(reservation.hotelId, room.roomTypeId) : undefined;
   if (!hotel || !guest || !room || !roomType) notFound();
 
-  const charges = repo.charges(hotel.id).filter((c) => c.reservationId === reservation.id);
-  const payments = repo.payments(hotel.id).filter((p) => p.reservationId === reservation.id);
+  const charges = (await repo.charges(hotel.id)).filter((c) => c.reservationId === reservation.id);
+  const payments = (await repo.payments(hotel.id)).filter((p) => p.reservationId === reservation.id);
   const { charges: totalCharges, paid, balance } = folioTotals({
     ...reservation,
     charges,

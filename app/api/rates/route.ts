@@ -14,9 +14,9 @@ export async function POST(req: Request) {
   if (!roomTypeId || !rate || rate <= 0) {
     return NextResponse.json({ error: "Invalid room type or rate." }, { status: 400 });
   }
-  const roomType = repo.roomTypeById(session.hotelId, roomTypeId);
+  const roomType = await repo.roomTypeById(session.hotelId, roomTypeId);
   if (!roomType) return NextResponse.json({ error: "Room type not found." }, { status: 404 });
-  repo.setRoomTypeRate(session.hotelId, roomTypeId, rate);
-  audit(session.hotelId, session, `Rate updated: ${roomType.name} ${money(roomType.baseRate)} → ${money(rate)}/night`);
+  await repo.setRoomTypeRate(session.hotelId, roomTypeId, rate);
+  await audit(session.hotelId, session, `Rate updated: ${roomType.name} ${money(roomType.baseRate)} → ${money(rate)}/night`);
   return NextResponse.json({ ok: true });
 }

@@ -4,9 +4,9 @@ import { ensureSeed } from "@/lib/seed";
 import { createSession, verifyPassword } from "@/lib/auth";
 
 export async function POST(req: Request) {
-  ensureSeed();
+  await ensureSeed();
   const { email, password } = await req.json().catch(() => ({}));
-  const user = repo.userByEmail(String(email || "").toLowerCase());
+  const user = await repo.userByEmail(String(email || "").toLowerCase());
   if (!user || !verifyPassword(String(password || ""), user.passwordHash)) {
     return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
   }

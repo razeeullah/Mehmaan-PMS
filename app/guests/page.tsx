@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function GuestsPage() {
   const session = await requireSession(["OWNER", "MANAGER", "FRONT_DESK"]);
   const { hotel, reservations } = await getHotelState(session.hotelId);
-  const guests = repo.guests(session.hotelId);
+  const guests = await repo.guests(session.hotelId);
 
   const rows: GuestCrmRow[] = guests.map((g) => {
     const gRes = reservations.filter((r) => r.guestId === g.id && r.status !== "cancelled");

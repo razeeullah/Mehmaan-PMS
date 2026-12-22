@@ -6,8 +6,8 @@ import { DirectBookWidget } from "@/components/direct-book";
 export const dynamic = "force-dynamic";
 
 export default async function BookPage() {
-  const hotel = ensureSeed();
-  const roomTypes = repo.roomTypes(hotel.id);
+  const hotel = await ensureSeed();
+  const roomTypes = await repo.roomTypes(hotel.id);
   const t = todayISO();
 
   return (
