@@ -137,6 +137,16 @@ CREATE TABLE IF NOT EXISTS UserHotel (
   PRIMARY KEY (userId, hotelId)
 );
 
+CREATE TABLE IF NOT EXISTS TrialLead (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  hotelName TEXT NOT NULL,
+  rooms TEXT NOT NULL,
+  city TEXT NOT NULL,
+  whatsapp TEXT NOT NULL,
+  createdAt TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn);
 CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut);
 CREATE INDEX IF NOT EXISTS idx_charge_hotel ON FolioCharge(hotelId, reservationId);

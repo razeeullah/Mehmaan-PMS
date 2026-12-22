@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { repo, newId, nowISO, transaction, type Hotel } from "./db";
 import { hashPassword } from "./auth";
 import { addDays, todayISO, toPaisa, nightsBetween } from "./core";
@@ -28,15 +29,37 @@ export async function ensureSeed(): Promise<Hotel> {
     };
     await repo.insertHotel(hotel);
 
+    const ownerPass = process.env.DEMO_OWNER_PASSWORD || crypto.randomBytes(16).toString("hex");
+    const deskPass = process.env.DEMO_DESK_PASSWORD || crypto.randomBytes(16).toString("hex");
+    const hkPass = process.env.DEMO_HK_PASSWORD || crypto.randomBytes(16).toString("hex");
+
+    // Synthetic demo sandbox tenant — strictly isolated from any real/pilot hotel data.
+    const demoHotel: Hotel = {
+      id: newId(), slug: "demo-sandbox", name: "Demo Horizon Hotel (Synthetic)",
+      city: "Lahore (Demo)", address: "12-B Demo Boulevard, Gulberg",
+      phone: "+92 300 0000000", whatsapp: "+92 300 0000000", currency: "PKR",
+      checkInTime: "14:00", checkOutTime: "12:00",
+      wifiSsid: "DemoHorizon_Guest", wifiPassword: "DemoGuestPassword",
+      googleReviewUrl: null,
+      idRetentionDays: 90, registerFormat: "standard",
+      createdAt: nowISO(),
+    };
+    await repo.insertHotel(demoHotel);
+
     const ownerId = newId();
     const users: [string, string, string, string, string][] = [
-      [ownerId, "Owner", "owner@mehmaan.pk", "owner123", "OWNER"],
-      [newId(), "Front Desk", "desk@mehmaan.pk", "desk123", "FRONT_DESK"],
-      [newId(), "Housekeeping", "housekeeping@mehmaan.pk", "clean123", "HOUSEKEEPING"],
+      [ownerId, "Demo Owner", "owner@mehmaan.pk", ownerPass, "OWNER"],
+      [newId(), "Demo Front Desk", "desk@mehmaan.pk", deskPass, "FRONT_DESK"],
+      [newId(), "Demo Housekeeping", "housekeeping@mehmaan.pk", hkPass, "HOUSEKEEPING"],
     ];
     for (const [id, name, email, password, role] of users) {
-      await repo.insertUser({ id, hotelId: hotel.id, name, email, passwordHash: hashPassword(password), role });
-      await repo.insertUserHotel({ userId: id, hotelId: hotel.id, role });
+      await repo.insertUser({ id, hotelId: demoHotel.id, name, email, passwordHash: hashPassword(password), role });
+      await repo.insertUserHotel({ userId: id, hotelId: demoHotel.id, role });
+    }
+    const demoType = { id: newId(), hotelId: demoHotel.id, name: "Demo Standard", baseRate: toPaisa(8000), capacity: 2 };
+    await repo.insertRoomType(demoType);
+    for (const num of ["D101", "D102", "D103"]) {
+      await repo.insertRoom({ id: newId(), hotelId: demoHotel.id, roomTypeId: demoType.id, number: num, floor: "1", housekeeping: "clean", maintenance: 0 });
     }
 
     const typeDefs: [string, number, number][] = [
@@ -109,7 +132,7 @@ export async function ensureSeed(): Promise<Hotel> {
 
     await repo.insertAudit(hotel.id, null, "System", "Pilot workspace seeded");
 
-    // Second demo property for Multi-Property Owner switching & portfolio view
+    // Second synthetic demo property for multi-property owner switching
     const hotel2: Hotel = {
       id: newId(), slug: "alpine-crest", name: "Alpine Crest Resort (demo)",
       city: "Murree", address: "Kashmir Point Road, Murree",

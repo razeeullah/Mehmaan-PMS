@@ -46,6 +46,10 @@ export type WhatsAppLog = {
   humanTakeover: number; createdAt: string;
 };
 export type UserHotel = { userId: string; hotelId: string; role: string };
+export type TrialLead = {
+  id: string; name: string; hotelName: string; rooms: string; city: string;
+  whatsapp: string; createdAt: string;
+};
 
 type D1Prepared = {
   bind: (...values: unknown[]) => D1Prepared;
@@ -110,6 +114,14 @@ const SCHEMA_STATEMENTS = [
     hotelId TEXT NOT NULL REFERENCES Hotel(id),
     role TEXT NOT NULL,
     PRIMARY KEY (userId, hotelId))`,
+  `CREATE TABLE IF NOT EXISTS TrialLead (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    hotelName TEXT NOT NULL,
+    rooms TEXT NOT NULL,
+    city TEXT NOT NULL,
+    whatsapp TEXT NOT NULL,
+    createdAt TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn)`,
   `CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut)`,
   `CREATE INDEX IF NOT EXISTS idx_charge_hotel ON FolioCharge(hotelId, reservationId)`,
@@ -357,4 +369,9 @@ export const repo = {
     w.id, w.hotelId, w.reservationId, w.phone, w.template, w.message, w.direction, w.status, w.humanTakeover, w.createdAt),
   setWhatsappTakeover: (hotelId: string, phone: string, takeover: number) =>
     run("UPDATE WhatsAppLog SET humanTakeover = ? WHERE hotelId = ? AND phone = ?", takeover, hotelId, phone),
+
+  insertTrialLead: (l: TrialLead) => run(
+    "INSERT INTO TrialLead (id,name,hotelName,rooms,city,whatsapp,createdAt) VALUES (?,?,?,?,?,?,?)",
+    l.id, l.name, l.hotelName, l.rooms, l.city, l.whatsapp, l.createdAt),
+  trialLeads: () => all<TrialLead>("SELECT * FROM TrialLead ORDER BY createdAt DESC LIMIT 50"),
 };

@@ -1,14 +1,16 @@
 import Link from "next/link";
-import { requireSession } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 import { getHotelState } from "@/lib/data";
 import { kpis, money, ownerBriefing, todayISO } from "@/lib/core";
 import { PageHeader, ReservationTable } from "@/components/server";
 import { QuickCheckInButton } from "@/components/quick-checkin-modal";
+import { LandingPage } from "@/components/landing-page";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const session = await requireSession();
+  const session = await getSession();
+  if (!session) return <LandingPage />;
   const { hotel, rooms, reservations, tasks } = await getHotelState(session.hotelId);
   const t = todayISO();
   const k = kpis(rooms, reservations, t);

@@ -39,7 +39,7 @@ export function LoginForm() {
       setBusy(false);
     }} style={{ display: "grid", gap: 14 }}>
       {error && <div className="error">{error}</div>}
-      <label>Email<input name="email" type="email" required placeholder="owner@mehmaan.pk" /></label>
+      <label>Email<input name="email" type="email" required placeholder="you@hotel.pk" /></label>
       <label>Password<input name="password" type="password" required placeholder="••••••••" /></label>
       <button className="primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
     </form>

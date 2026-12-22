@@ -13,10 +13,8 @@ npm run dev         # http://localhost:3000
 The pilot hotel (Grand Montis, real published rates, labelled demo
 guests/rooms) seeds itself on first load.
 
-Demo logins (change before real use):
-- Owner: owner@mehmaan.pk / owner123
-- Front Desk: desk@mehmaan.pk / desk123
-- Housekeeping: housekeeping@mehmaan.pk / clean123
+Demo accounts (disabled in production by default; isolated to `demo-sandbox`):
+- Set `ALLOW_DEMO_LOGIN=true` and `DEMO_OWNER_PASSWORD` / `DEMO_DESK_PASSWORD` / `DEMO_HK_PASSWORD` in `.env` for local testing.
 
 Public direct-booking page: `/book`
 

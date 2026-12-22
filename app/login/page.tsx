@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { LoginForm } from "@/components/client";
 import { ensureSeed } from "@/lib/seed";
 
@@ -10,13 +11,16 @@ export default async function LoginPage() {
       <div className="login-card">
         <div className="brand" style={{ color: "var(--ink)" }}>
           <span className="mark">M</span>
-          <div><strong>Mehmaan PMS</strong><small style={{ color: "var(--muted)" }}>Hotel management for Pakistani hotels</small></div>
+          <div>
+            <strong>Mehmaan PMS</strong>
+            <small style={{ color: "var(--muted)" }}>Hotel staff sign in</small>
+          </div>
         </div>
         <LoginForm />
-        <p className="hint">
-          Demo logins — Owner: owner@mehmaan.pk / owner123 · Front Desk: desk@mehmaan.pk / desk123 ·
-          Housekeeping: housekeeping@mehmaan.pk / clean123. Change before real use.
-        </p>
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--muted)" }}>
+          <Link href="/">← Back to home</Link>
+          <Link href="/#trial">Request a trial</Link>
+        </div>
       </div>
     </div>
   );
