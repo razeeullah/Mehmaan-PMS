@@ -12,8 +12,8 @@ export type PricingTier = {
 export const siteConfig = {
   brandName: "Mehmaan PMS",
   // TODO (Owner): Set your real WhatsApp human-support number (international format without +)
-  supportWhatsapp: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || "923000000000",
-  supportWhatsappDisplay: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP_DISPLAY || "+92 300 0000000 (Placeholder)",
+  supportWhatsapp: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || "923414593933",
+  supportWhatsappDisplay: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP_DISPLAY || "+92 341 4593933",
   supportHours: "Daily, 9:00 AM – 11:00 PM PKT (Urdu & English)",
   // TODO (Owner): Set max refund Front Desk can approve without Owner/Manager (in paisa; 500000 = Rs 5,000)
   frontDeskRefundLimitPaisa: Number(process.env.FRONT_DESK_REFUND_LIMIT_PAISA || 500000),
