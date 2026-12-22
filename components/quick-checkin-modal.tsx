@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { addDays, money } from "@/lib/core";
+import { addDays, money, validateGuestIdFormat } from "@/lib/core";
 
 type QuickRoom = {
   id: string;
@@ -28,6 +28,7 @@ export function QuickCheckInButton({
   const [consent, setConsent] = useState(true);
   const [idType, setIdType] = useState("CNIC");
   const [idNumber, setIdNumber] = useState("");
+  const [idOverrideReason, setIdOverrideReason] = useState("");
   const [guestName, setGuestName] = useState("");
   const [ocrText, setOcrText] = useState("");
   const [showOcr, setShowOcr] = useState(false);
@@ -36,6 +37,8 @@ export function QuickCheckInButton({
   const [roomId, setRoomId] = useState(
     sellable.find((r) => r.housekeeping !== "dirty")?.id || sellable[0]?.id || ""
   );
+
+  const idCheck = validateGuestIdFormat(idType, idNumber);
 
   async function runOcr() {
     if (!consent) {
@@ -63,6 +66,12 @@ export function QuickCheckInButton({
     const chosenRoom = sellable.find((r) => r.id === roomId) || sellable[0];
     if (!chosenRoom) { setErr("No available room."); setBusy(false); return; }
 
+    if (!idCheck.valid && !idOverrideReason.trim() && autoCheckIn) {
+      setErr("ID format warning: enter a valid CNIC/Passport or provide a brief override reason to proceed.");
+      setBusy(false);
+      return;
+    }
+
     try {
       const res = await fetch("/api/reservations", {
         method: "POST",
@@ -79,6 +88,10 @@ export function QuickCheckInButton({
           idType,
           idNumber,
           idConsent: consent,
+          nationality: fd.get("nationality"),
+          city: fd.get("city"),
+          vehicleNumber: fd.get("vehicleNumber"),
+          idOverrideReason: !idCheck.valid ? idOverrideReason : undefined,
           autoCheckIn,
           sendSelfCheckIn: !autoCheckIn,
         }),
@@ -87,7 +100,9 @@ export function QuickCheckInButton({
       if (!res.ok) throw new Error(data.error || "Check-in failed.");
       setMsg(data.message);
       router.refresh();
-      setTimeout(() => { setOpen(false); setMsg(""); setGuestName(""); setIdNumber(""); }, 1200);
+      setTimeout(() => {
+        setOpen(false); setMsg(""); setGuestName(""); setIdNumber(""); setIdOverrideReason("");
+      }, 1000);
     } catch (error) {
       setErr(error instanceof Error ? error.message : "Failed.");
     }
@@ -102,11 +117,11 @@ export function QuickCheckInButton({
 
       {open && (
         <div className="modal-backdrop" onClick={() => setOpen(false)}>
-          <div className="modal-card" style={{ width: "min(560px, 95vw)" }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal-card" style={{ width: "min(600px, 95vw)" }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <div>
                 <h2>30-Second Digital Check-In</h2>
-                <p className="hint">Walk-in check-in with encrypted CNIC/Passport &amp; instant WhatsApp welcome</p>
+                <p className="hint">Captures Guest Register details with encrypted CNIC/Passport</p>
               </div>
               <button type="button" className="mini" onClick={() => setOpen(false)}>Close</button>
             </div>
@@ -136,6 +151,33 @@ export function QuickCheckInButton({
                 </label>
               </div>
 
+              {!idCheck.valid && (
+                <div className="warn-box" style={{ display: "grid", gap: 6 }}>
+                  <span>{idCheck.warning}</span>
+                  <input
+                    value={idOverrideReason}
+                    onChange={(e) => setIdOverrideReason(e.target.value)}
+                    placeholder="Override reason (e.g. Rush check-in, guest sending photo on WhatsApp)"
+                  />
+                </div>
+              )}
+
+              <div className="row">
+                <label>Nationality
+                  <input name="nationality" defaultValue="Pakistani" placeholder="Pakistani / Country" />
+                </label>
+                <label>City / Address
+                  <input name="city" placeholder="e.g. Lahore" />
+                </label>
+              </div>
+
+              <div className="row">
+                <label>Vehicle number (optional)
+                  <input name="vehicleNumber" placeholder="e.g. LEA-1234" />
+                </label>
+                <label>Guests<input type="number" name="guests" min="1" max="10" defaultValue={2} /></label>
+              </div>
+
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 500, fontSize: 13 }}>
                   <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ width: "auto" }} />
@@ -148,8 +190,8 @@ export function QuickCheckInButton({
 
               {showOcr && (
                 <div style={{ display: "grid", gap: 8, background: "#f6f8f6", padding: 10, borderRadius: 10, border: "1px solid var(--line)" }}>
-                  <label>Paste CNIC/Passport OCR text or scan result
-                    <textarea rows={2} value={ocrText} onChange={(e) => setOcrText(e.target.value)} placeholder="Name: Ali Raza, CNIC: 35202-1234567-1" />
+                  <label>Paste CNIC/Passport OCR text
+                    <textarea rows={2} value={ocrText} onChange={(e) => setOcrText(e.target.value)} placeholder="Name: Tariq Mahmood, CNIC: 35202-1234567-1" />
                   </label>
                   <button type="button" className="mini primary-mini" style={{ width: "fit-content" }} onClick={runOcr}>
                     Extract &amp; Auto-fill
@@ -167,12 +209,10 @@ export function QuickCheckInButton({
                     ))}
                   </select>
                 </label>
-                <label>Guests<input type="number" name="guests" min="1" max="10" defaultValue={2} /></label>
-              </div>
-
-              <div className="row">
-                <label>Check-in<input type="date" name="checkIn" required defaultValue={today} /></label>
-                <label>Check-out<input type="date" name="checkOut" required defaultValue={addDays(today, 1)} /></label>
+                <div className="row">
+                  <label>Check-in<input type="date" name="checkIn" required defaultValue={today} /></label>
+                  <label>Check-out<input type="date" name="checkOut" required defaultValue={addDays(today, 1)} /></label>
+                </div>
               </div>
 
               <div className="actions">

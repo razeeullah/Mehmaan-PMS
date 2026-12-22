@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS Hotel (
   googleReviewUrl TEXT,
   idRetentionDays INTEGER DEFAULT 90,
   registerFormat TEXT DEFAULT 'standard',
+  registerLicenseNo TEXT,
   createdAt TEXT NOT NULL
 );
 
@@ -53,6 +54,8 @@ CREATE TABLE IF NOT EXISTS Guest (
   email TEXT,
   idType TEXT,
   idNumber TEXT,
+  nationality TEXT DEFAULT 'Pakistani',
+  city TEXT,
   vip INTEGER DEFAULT 0,
   notes TEXT
 );
@@ -70,6 +73,10 @@ CREATE TABLE IF NOT EXISTS Reservation (
   ratePerNight INTEGER NOT NULL,
   notes TEXT,
   idConsent INTEGER DEFAULT 0,
+  vehicleNumber TEXT,
+  checkInAt TEXT,
+  checkOutAt TEXT,
+  idOverrideReason TEXT,
   createdAt TEXT NOT NULL
 );
 

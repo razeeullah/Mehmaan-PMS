@@ -21,12 +21,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   if (action === "checkin" && reservation.status === "confirmed") {
     await repo.setReservationStatus(id, "checked_in");
+    await repo.setReservationCheckTimes(id, "checkInAt", new Date().toISOString());
     await audit(session.hotelId, session, `${guest?.name} checked in (Room ${room?.number})`);
     if (hotel && guest && room) {
       await sendCheckInWelcome(hotel, reservation, guest.name, guest.phone, room.number, origin);
     }
   } else if (action === "checkout" && reservation.status === "checked_in") {
     await repo.setReservationStatus(id, "checked_out");
+    await repo.setReservationCheckTimes(id, "checkOutAt", new Date().toISOString());
     await repo.setHousekeeping(reservation.roomId, "dirty");
     await audit(session.hotelId, session, `${guest?.name} checked out (Room ${room?.number})`);
     if (hotel && guest && room) {

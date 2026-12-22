@@ -11,7 +11,7 @@ export type Hotel = {
   checkInTime: string; checkOutTime: string;
   wifiSsid?: string | null; wifiPassword?: string | null;
   googleReviewUrl?: string | null; idRetentionDays?: number;
-  registerFormat?: string | null; createdAt: string;
+  registerFormat?: string | null; registerLicenseNo?: string | null; createdAt: string;
 };
 export type User = { id: string; hotelId: string; name: string; email: string; passwordHash: string; role: string };
 export type RoomType = { id: string; hotelId: string; name: string; baseRate: number; capacity: number };
@@ -21,13 +21,16 @@ export type Room = {
 };
 export type Guest = {
   id: string; hotelId: string; name: string; phone: string; email: string | null;
-  idType?: string | null; idNumber?: string | null; vip?: number; notes?: string | null;
+  idType?: string | null; idNumber?: string | null; nationality?: string | null;
+  city?: string | null; vip?: number; notes?: string | null;
 };
 export type Reservation = {
   id: string; hotelId: string; roomId: string; guestId: string;
   checkIn: string; checkOut: string; guests: number; status: string;
   source: string; ratePerNight: number; notes?: string | null;
-  idConsent?: number; createdAt: string;
+  idConsent?: number; vehicleNumber?: string | null;
+  checkInAt?: string | null; checkOutAt?: string | null;
+  idOverrideReason?: string | null; createdAt: string;
 };
 export type FolioCharge = { id: string; hotelId: string; reservationId: string; label: string; amount: number; createdAt?: string };
 export type Payment = { id: string; hotelId: string; reservationId: string; method: string; amount: number; createdAt?: string };
@@ -165,7 +168,14 @@ async function ensureD1Schema(d1: D1Database) {
     await ensureD1Col("Hotel", "googleReviewUrl", "TEXT");
     await ensureD1Col("Hotel", "idRetentionDays", "INTEGER DEFAULT 90");
     await ensureD1Col("Hotel", "registerFormat", "TEXT DEFAULT 'standard'");
+    await ensureD1Col("Hotel", "registerLicenseNo", "TEXT");
+    await ensureD1Col("Guest", "nationality", "TEXT DEFAULT 'Pakistani'");
+    await ensureD1Col("Guest", "city", "TEXT");
     await ensureD1Col("Reservation", "idConsent", "INTEGER DEFAULT 0");
+    await ensureD1Col("Reservation", "vehicleNumber", "TEXT");
+    await ensureD1Col("Reservation", "checkInAt", "TEXT");
+    await ensureD1Col("Reservation", "checkOutAt", "TEXT");
+    await ensureD1Col("Reservation", "idOverrideReason", "TEXT");
   }
   d1SchemaReady = true;
 }
@@ -205,10 +215,17 @@ function getNodeDb(): NodeSqliteDb {
   ensureColumn("Hotel", "googleReviewUrl", "TEXT");
   ensureColumn("Hotel", "idRetentionDays", "INTEGER DEFAULT 90");
   ensureColumn("Hotel", "registerFormat", "TEXT DEFAULT 'standard'");
+  ensureColumn("Hotel", "registerLicenseNo", "TEXT");
   ensureColumn("Guest", "vip", "INTEGER DEFAULT 0");
   ensureColumn("Guest", "notes", "TEXT");
+  ensureColumn("Guest", "nationality", "TEXT DEFAULT 'Pakistani'");
+  ensureColumn("Guest", "city", "TEXT");
   ensureColumn("Reservation", "notes", "TEXT");
   ensureColumn("Reservation", "idConsent", "INTEGER DEFAULT 0");
+  ensureColumn("Reservation", "vehicleNumber", "TEXT");
+  ensureColumn("Reservation", "checkInAt", "TEXT");
+  ensureColumn("Reservation", "checkOutAt", "TEXT");
+  ensureColumn("Reservation", "idOverrideReason", "TEXT");
 
   if (process.env.NODE_ENV !== "production") globalForDb.pmsNodeDb = db;
   return db;
@@ -268,6 +285,9 @@ export const repo = {
   updateHotelSettings: (id: string, data: { wifiSsid: string | null; wifiPassword: string | null; googleReviewUrl: string | null; idRetentionDays: number; registerFormat: string }) =>
     run("UPDATE Hotel SET wifiSsid = ?, wifiPassword = ?, googleReviewUrl = ?, idRetentionDays = ?, registerFormat = ? WHERE id = ?",
       data.wifiSsid, data.wifiPassword, data.googleReviewUrl, data.idRetentionDays, data.registerFormat, id),
+  updateRegisterConfig: (id: string, data: { name: string; address: string; registerLicenseNo: string | null; registerFormat: string }) =>
+    run("UPDATE Hotel SET name = ?, address = ?, registerLicenseNo = ?, registerFormat = ? WHERE id = ?",
+      data.name, data.address, data.registerLicenseNo, data.registerFormat, id),
 
   userByEmail: (email: string) => one<User>("SELECT * FROM User WHERE email = ?", email),
   insertUser: (u: User) => run(
@@ -308,8 +328,8 @@ export const repo = {
     all<Guest>("SELECT * FROM Guest WHERE hotelId = ? ORDER BY name ASC", hotelId),
   guestById: (id: string) => one<Guest>("SELECT * FROM Guest WHERE id = ?", id),
   insertGuest: (g: Guest) => run(
-    "INSERT INTO Guest (id,hotelId,name,phone,email,idType,idNumber) VALUES (?,?,?,?,?,?,?)",
-    g.id, g.hotelId, g.name, g.phone, g.email, g.idType ?? null, g.idNumber ?? null),
+    "INSERT INTO Guest (id,hotelId,name,phone,email,idType,idNumber,nationality,city) VALUES (?,?,?,?,?,?,?,?,?)",
+    g.id, g.hotelId, g.name, g.phone, g.email, g.idType ?? null, g.idNumber ?? null, g.nationality ?? "Pakistani", g.city ?? null),
   setGuestVip: (hotelId: string, id: string, vip: number) =>
     run("UPDATE Guest SET vip = ? WHERE hotelId = ? AND id = ?", vip, hotelId, id),
   updateGuestDetails: (id: string, email: string | null, idType: string | null, idNumber: string | null) =>
@@ -327,8 +347,10 @@ export const repo = {
   reservationPublicById: (id: string) =>
     one<Reservation>("SELECT * FROM Reservation WHERE id = ?", id),
   insertReservation: (r: Reservation) => run(
-    "INSERT INTO Reservation (id,hotelId,roomId,guestId,checkIn,checkOut,guests,status,source,ratePerNight,notes,idConsent,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-    r.id, r.hotelId, r.roomId, r.guestId, r.checkIn, r.checkOut, r.guests, r.status, r.source, r.ratePerNight, r.notes ?? null, r.idConsent ?? 0, r.createdAt),
+    "INSERT INTO Reservation (id,hotelId,roomId,guestId,checkIn,checkOut,guests,status,source,ratePerNight,notes,idConsent,vehicleNumber,checkInAt,checkOutAt,idOverrideReason,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    r.id, r.hotelId, r.roomId, r.guestId, r.checkIn, r.checkOut, r.guests, r.status, r.source, r.ratePerNight, r.notes ?? null, r.idConsent ?? 0, r.vehicleNumber ?? null, r.checkInAt ?? null, r.checkOutAt ?? null, r.idOverrideReason ?? null, r.createdAt),
+  setReservationCheckTimes: (id: string, field: "checkInAt" | "checkOutAt", value: string) =>
+    run(`UPDATE Reservation SET ${field} = ? WHERE id = ?`, value, id),
   setReservationStatus: (id: string, status: string) =>
     run("UPDATE Reservation SET status = ? WHERE id = ?", status, id),
   setReservationNotes: (id: string, notes: string) =>

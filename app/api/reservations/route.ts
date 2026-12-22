@@ -27,6 +27,10 @@ export async function POST(req: Request) {
       idType: body.idType || undefined,
       idNumber: body.idNumber || undefined,
       idConsent: Boolean(body.idConsent),
+      nationality: body.nationality || undefined,
+      city: body.city || undefined,
+      vehicleNumber: body.vehicleNumber || undefined,
+      idOverrideReason: body.idOverrideReason || undefined,
       autoCheckIn,
     }, session.name);
 

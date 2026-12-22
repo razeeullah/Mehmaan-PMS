@@ -128,3 +128,14 @@ export function whatsappDraft(
   }
   return "Assalam-o-Alaikum! Thank you for messaging us. Please tell me your check-in date, check-out date and number of guests, and I will help you with rooms and rates.";
 }
+
+export function validateGuestIdFormat(idType: string, idNumber: string): { valid: boolean; warning?: string } {
+  const clean = (idNumber || "").trim();
+  if (!clean) return { valid: false, warning: "No CNIC/Passport number entered." };
+  if (idType === "Passport") {
+    if (/^[A-Z0-9]{6,12}$/i.test(clean)) return { valid: true };
+    return { valid: false, warning: "Passport usually has 6–12 letters/digits (e.g. AB1234567)." };
+  }
+  if (/^\d{5}-\d{7}-\d$/.test(clean) || /^\d{13}$/.test(clean)) return { valid: true };
+  return { valid: false, warning: "CNIC format is usually 35202-1234567-1 (13 digits)." };
+}

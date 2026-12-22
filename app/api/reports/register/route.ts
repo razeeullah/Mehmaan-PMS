@@ -11,8 +11,8 @@ function esc(v: string | number | null | undefined) {
 
 export async function GET(req: Request) {
   const session = await getSession();
-  if (!session || session.role === "HOUSEKEEPING") {
-    return NextResponse.json({ error: "Not authorized." }, { status: 403 });
+  if (!session || !["OWNER", "MANAGER", "FRONT_DESK"].includes(session.role)) {
+    return NextResponse.json({ error: "Not authorized to export Guest Register." }, { status: 403 });
   }
   const { searchParams } = new URL(req.url);
   const from = searchParams.get("from") || todayISO().slice(0, 8) + "01";
@@ -37,40 +37,62 @@ export async function GET(req: Request) {
       return {
         sr: idx + 1,
         name: g?.name || "",
-        idType: g?.idType || "CNIC",
-        idNumber: decryptIdNumber(g?.idNumber) || "Not provided",
+        idNumber: decryptIdNumber(g?.idNumber) || "Missing",
+        nationality: g?.nationality || "Pakistani",
         phone: g?.phone || "",
+        city: g?.city || "",
         room: rm?.number || "",
         checkIn: r.checkIn,
         checkOut: r.checkOut,
-        guests: r.guests,
-        status: r.status,
+        vehicle: r.vehicleNumber || "",
       };
     });
 
-  await audit(session.hotelId, session, `Guest register exported (${from} to ${to}, ${output.toUpperCase()})`);
+  await audit(session.hotelId, session, `Guest Register exported (${from} to ${to}, ${output.toUpperCase()})`);
 
   if (output === "print") {
+    const licenseLine = hotel?.registerLicenseNo ? ` · Reg/Licence: ${hotel.registerLicenseNo}` : "";
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>Guest Register - ${hotel?.name}</title>
-<style>body{font-family:system-ui,sans-serif;padding:24px;color:#111}h1{margin:0 0 4px;font-size:20px}p{margin:0 0 16px;color:#555;font-size:13px}
-table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{border:1px solid #ccc;padding:7px 8px;text-align:left}th{background:#f2f4f2}
-@media print{button{display:none}}</style></head><body>
+<style>
+  @page { margin: 14mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 11px; color: #555; } }
+  body{font-family:system-ui,-apple-system,sans-serif;padding:24px;color:#111}
+  h1{margin:0 0 4px;font-size:20px}
+  p{margin:0 0 14px;color:#555;font-size:13px}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{border:1px solid #ccc;padding:6px 7px;text-align:left}
+  th{background:#f2f4f2}
+  @media print{button{display:none}}
+</style></head><body>
 <button onclick="window.print()" style="margin-bottom:12px;padding:8px 14px">Print / Save as PDF</button>
-<h1>${hotel?.name} — ${format === "police" ? "Police Form / Guest Register" : "Guest Register"}</h1>
-<p>${hotel?.address} · Period: ${from} to ${to} · Total entries: ${rows.length}</p>
-<table><thead><tr><th>#</th><th>Guest Name</th><th>ID Type</th><th>CNIC / Passport</th><th>Phone</th><th>Room</th><th>Check-In</th><th>Check-Out</th>${format === "police" ? "<th>Guests</th><th>Status</th>" : ""}</tr></thead>
-<tbody>${rows.map((r) => `<tr><td>${r.sr}</td><td>${r.name}</td><td>${r.idType}</td><td>${r.idNumber}</td><td>${r.phone}</td><td>${r.room}</td><td>${r.checkIn}</td><td>${r.checkOut}</td>${format === "police" ? `<td>${r.guests}</td><td>${r.status}</td>` : ""}</tr>`).join("")}</tbody></table></body></html>`;
+<h1>${hotel?.name} — Guest Register${format === "detailed" ? " (Detailed)" : ""}</h1>
+<p>${hotel?.address}${licenseLine} · Date range: ${from} to ${to} · Total entries: ${rows.length}</p>
+<table>
+  <thead>
+    <tr><th>S.No</th><th>Guest Name</th><th>CNIC / Passport</th><th>Nationality</th><th>Phone</th><th>City / Address</th><th>Room</th><th>Check-In</th><th>Check-Out</th><th>Vehicle</th></tr>
+  </thead>
+  <tbody>
+    ${rows.map((r) => `<tr><td>${r.sr}</td><td>${r.name}</td><td>${r.idNumber}</td><td>${r.nationality}</td><td>${r.phone}</td><td>${r.city || "—"}</td><td>${r.room}</td><td>${r.checkIn}</td><td>${r.checkOut}</td><td>${r.vehicle || "—"}</td></tr>`).join("")}
+  </tbody>
+</table>
+</body></html>`;
     return new NextResponse(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
 
-  const header = format === "police"
-    ? ["Sr", "GuestName", "IDType", "CNIC_Passport", "Phone", "Room", "CheckIn", "CheckOut", "Guests", "Status"]
-    : ["Sr", "GuestName", "IDType", "CNIC_Passport", "Phone", "Room", "CheckIn", "CheckOut"];
+  const header = ["S.No", "Guest Name", "CNIC / Passport", "Nationality", "Phone", "City / Address", "Room", "Check-In", "Check-Out", "Vehicle"];
   const lines = [header.join(",")];
   for (const r of rows) {
-    const base = [r.sr, esc(r.name), esc(r.idType), esc(r.idNumber), esc(r.phone), esc(r.room), esc(r.checkIn), esc(r.checkOut)];
-    if (format === "police") base.push(r.guests, esc(r.status));
-    lines.push(base.join(","));
+    lines.push([
+      r.sr,
+      esc(r.name),
+      esc(r.idNumber),
+      esc(r.nationality),
+      esc(r.phone),
+      esc(r.city),
+      esc(r.room),
+      esc(r.checkIn),
+      esc(r.checkOut),
+      esc(r.vehicle),
+    ].join(","));
   }
 
   return new NextResponse("\uFEFF" + lines.join("\n"), {

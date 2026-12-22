@@ -37,8 +37,8 @@ export function decryptIdNumber(stored: string | null | undefined): string | nul
 export function maskIdNumber(plainOrEncrypted: string | null | undefined): string | null {
   const plain = decryptIdNumber(plainOrEncrypted);
   if (!plain) return null;
-  if (plain.length <= 6) return "••••" + plain.slice(-2);
-  return plain.slice(0, 5) + "••••" + plain.slice(-3);
+  if (plain.length <= 4) return "••••";
+  return "••••" + plain.slice(-4);
 }
 
 export function signStayToken(reservationId: string): string {

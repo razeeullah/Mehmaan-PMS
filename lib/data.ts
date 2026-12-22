@@ -85,7 +85,8 @@ export type NewBooking = {
   roomTypeId: string; guests: number; source: string;
   roomId?: string; ratePerNight?: number; notes?: string;
   idType?: string; idNumber?: string; idConsent?: boolean;
-  autoCheckIn?: boolean;
+  nationality?: string; city?: string; vehicleNumber?: string;
+  idOverrideReason?: string; autoCheckIn?: boolean;
 };
 
 export async function createBooking(hotelId: string, input: NewBooking, actorName: string) {
@@ -124,17 +125,25 @@ export async function createBooking(hotelId: string, input: NewBooking, actorNam
       email: null,
       idType: input.idType || (encryptedId ? "CNIC" : null),
       idNumber: encryptedId,
+      nationality: input.nationality?.trim() || "Pakistani",
+      city: input.city?.trim() || null,
     };
     await repo.insertGuest(guest);
     const nights = nightsBetween(input.checkIn, input.checkOut);
     const rate = input.ratePerNight && input.ratePerNight > 0 ? input.ratePerNight : roomType.baseRate;
     const status = input.autoCheckIn ? "checked_in" : "confirmed";
+    const ts = nowISO();
     const reservation = {
       id: newId(), hotelId, roomId: free.id, guestId: guest.id,
       checkIn: input.checkIn, checkOut: input.checkOut,
       guests: Math.max(1, input.guests || 2), status,
       source: input.source, ratePerNight: rate, notes: input.notes?.trim() || null,
-      idConsent: input.idConsent ? 1 : 0, createdAt: nowISO(),
+      idConsent: input.idConsent ? 1 : 0,
+      vehicleNumber: input.vehicleNumber?.trim() || null,
+      checkInAt: input.autoCheckIn ? ts : null,
+      checkOutAt: null,
+      idOverrideReason: input.idOverrideReason?.trim() || null,
+      createdAt: ts,
     };
     await repo.insertReservation(reservation);
     await repo.insertCharge({
@@ -143,7 +152,7 @@ export async function createBooking(hotelId: string, input: NewBooking, actorNam
     });
     await repo.insertAudit(
       hotelId, null, actorName,
-      `${input.autoCheckIn ? "30s Digital Check-in" : "Booking created"}: ${guest.name}, Room ${free.number}, ${input.checkIn} → ${input.checkOut}`
+      `${input.autoCheckIn ? "30s Digital Check-in" : "Booking created"}: ${guest.name}, Room ${free.number}, ${input.checkIn} → ${input.checkOut}${input.idOverrideReason ? ` (ID override: ${input.idOverrideReason.trim()})` : ""}`
     );
     return { reservation, room: free, roomType, guest };
   });
