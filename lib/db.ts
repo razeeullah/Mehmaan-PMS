@@ -631,12 +631,8 @@ async function ensureD1Schema(d1: D1Database) {
   if (!exists) {
     await d1.batch(SCHEMA_STATEMENTS.map((s) => d1.prepare(s)));
   } else {
-    const taskExists = await d1.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='GuestTask'").first();
-    if (!taskExists) {
-      await d1.batch([
-        ...SCHEMA_STATEMENTS.slice(9),
-      ].map((s) => d1.prepare(s)));
-    }
+    // Ensure any newly added tables/indexes exist even on previously seeded D1 databases
+    await d1.batch(SCHEMA_STATEMENTS.slice(9).map((s) => d1.prepare(s)));
     const ensureD1Col = async (table: string, col: string, def: string) => {
       const info = await d1.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
       if (!(info.results || []).some((c) => c.name === col)) {
