@@ -24,6 +24,9 @@ export function SidebarNav({ role }: { role: string }) {
       { href: "/data", label: "Import & Export" },
       { href: "/owner", label: "Multi-Property" },
     ] : []),
+    ...(["OWNER", "MANAGER", "ACCOUNTANT"].includes(role) ? [
+      { href: "/owner-pack", label: "Owner Pack" },
+    ] : []),
     { href: "/book", label: "Direct Booking Page" },
   ];
 

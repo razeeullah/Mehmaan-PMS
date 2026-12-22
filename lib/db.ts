@@ -14,7 +14,7 @@ export type Hotel = {
   registerFormat?: string | null; registerLicenseNo?: string | null;
   breakfastTime?: string | null; paymentAccountDetails?: string | null;
   whatsappTemplates?: string | null; otaInboundToken?: string | null;
-  otaCommissionsJson?: string | null; createdAt: string;
+  otaCommissionsJson?: string | null; taxConfigJson?: string | null; createdAt: string;
 };
 export type User = { id: string; hotelId: string; name: string; email: string; passwordHash: string; role: string };
 export type RoomType = {
@@ -276,6 +276,7 @@ async function ensureD1Schema(d1: D1Database) {
     await ensureD1Col("Hotel", "whatsappTemplates", "TEXT");
     await ensureD1Col("Hotel", "otaInboundToken", "TEXT");
     await ensureD1Col("Hotel", "otaCommissionsJson", "TEXT");
+    await ensureD1Col("Hotel", "taxConfigJson", "TEXT");
     await ensureD1Col("RoomType", "otaAllotment", "INTEGER");
     await ensureD1Col("RoomType", "icalToken", "TEXT");
     await ensureD1Col("RoomType", "icalImportUrl", "TEXT");
@@ -336,6 +337,7 @@ function getNodeDb(): NodeSqliteDb {
   ensureColumn("Hotel", "whatsappTemplates", "TEXT");
   ensureColumn("Hotel", "otaInboundToken", "TEXT");
   ensureColumn("Hotel", "otaCommissionsJson", "TEXT");
+  ensureColumn("Hotel", "taxConfigJson", "TEXT");
   ensureColumn("RoomType", "otaAllotment", "INTEGER");
   ensureColumn("RoomType", "icalToken", "TEXT");
   ensureColumn("RoomType", "icalImportUrl", "TEXT");
@@ -556,6 +558,8 @@ export const repo = {
     one<Hotel>("SELECT * FROM Hotel WHERE otaInboundToken = ?", token),
   setHotelOtaConfig: (id: string, otaInboundToken: string, otaCommissionsJson: string) =>
     run("UPDATE Hotel SET otaInboundToken = ?, otaCommissionsJson = ? WHERE id = ?", otaInboundToken, otaCommissionsJson, id),
+  setHotelTaxConfig: (id: string, taxConfigJson: string) =>
+    run("UPDATE Hotel SET taxConfigJson = ? WHERE id = ?", taxConfigJson, id),
   setRoomTypeOta: (hotelId: string, id: string, otaAllotment: number | null, icalToken: string | null, icalImportUrl: string | null) =>
     run("UPDATE RoomType SET otaAllotment = ?, icalToken = ?, icalImportUrl = ? WHERE hotelId = ? AND id = ?",
       otaAllotment, icalToken, icalImportUrl, hotelId, id),

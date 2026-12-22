@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS Hotel (
   whatsappTemplates TEXT,
   otaInboundToken TEXT,
   otaCommissionsJson TEXT,
+  taxConfigJson TEXT,
   createdAt TEXT NOT NULL
 );
 
