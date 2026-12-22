@@ -157,6 +157,20 @@ CREATE TABLE IF NOT EXISTS TrialLead (
   createdAt TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS ImportBatch (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  actorName TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  fileName TEXT NOT NULL,
+  importedCount INTEGER DEFAULT 0,
+  skippedCount INTEGER DEFAULT 0,
+  failedCount INTEGER DEFAULT 0,
+  createdIdsJson TEXT NOT NULL,
+  status TEXT DEFAULT 'completed',
+  createdAt TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn);
 CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut);
 CREATE INDEX IF NOT EXISTS idx_charge_hotel ON FolioCharge(hotelId, reservationId);

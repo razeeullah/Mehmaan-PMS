@@ -55,6 +55,11 @@ export type TrialLead = {
   id: string; name: string; hotelName: string; rooms: string; city: string;
   whatsapp: string; createdAt: string;
 };
+export type ImportBatch = {
+  id: string; hotelId: string; actorName: string; kind: string; fileName: string;
+  importedCount: number; skippedCount: number; failedCount: number;
+  createdIdsJson: string; status: string; createdAt: string;
+};
 
 type D1Prepared = {
   bind: (...values: unknown[]) => D1Prepared;
@@ -126,6 +131,18 @@ const SCHEMA_STATEMENTS = [
     rooms TEXT NOT NULL,
     city TEXT NOT NULL,
     whatsapp TEXT NOT NULL,
+    createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS ImportBatch (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    actorName TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    fileName TEXT NOT NULL,
+    importedCount INTEGER DEFAULT 0,
+    skippedCount INTEGER DEFAULT 0,
+    failedCount INTEGER DEFAULT 0,
+    createdIdsJson TEXT NOT NULL,
+    status TEXT DEFAULT 'completed',
     createdAt TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn)`,
   `CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut)`,
@@ -417,4 +434,16 @@ export const repo = {
     "INSERT INTO TrialLead (id,name,hotelName,rooms,city,whatsapp,createdAt) VALUES (?,?,?,?,?,?,?)",
     l.id, l.name, l.hotelName, l.rooms, l.city, l.whatsapp, l.createdAt),
   trialLeads: () => all<TrialLead>("SELECT * FROM TrialLead ORDER BY createdAt DESC LIMIT 50"),
+
+  importBatches: (hotelId: string) =>
+    all<ImportBatch>("SELECT * FROM ImportBatch WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 30", hotelId),
+  importBatchById: (hotelId: string, id: string) =>
+    one<ImportBatch>("SELECT * FROM ImportBatch WHERE hotelId = ? AND id = ?", hotelId, id),
+  insertImportBatch: (b: ImportBatch) => run(
+    "INSERT INTO ImportBatch (id,hotelId,actorName,kind,fileName,importedCount,skippedCount,failedCount,createdIdsJson,status,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+    b.id, b.hotelId, b.actorName, b.kind, b.fileName, b.importedCount, b.skippedCount, b.failedCount, b.createdIdsJson, b.status, b.createdAt),
+  markImportBatchUndone: (hotelId: string, id: string) =>
+    run("UPDATE ImportBatch SET status = 'undone' WHERE hotelId = ? AND id = ?", hotelId, id),
+  deleteById: (table: "Payment" | "FolioCharge" | "Reservation" | "Guest" | "Room" | "RoomType", hotelId: string, id: string) =>
+    run(`DELETE FROM ${table} WHERE hotelId = ? AND id = ?`, hotelId, id),
 };
