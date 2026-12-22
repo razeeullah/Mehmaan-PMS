@@ -13,6 +13,8 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
   const session = await getSession();
   if (!session) return <LandingPage />;
+  const hotelExists = await repo.hotelById(session.hotelId);
+  if (!hotelExists) return <LandingPage />;
   const { hotel, roomTypes, rooms, reservations, tasks } = await getHotelState(session.hotelId);
   const [otaDrafts, icalBlocks] = session.role !== "HOUSEKEEPING"
     ? await Promise.all([repo.otaDrafts(session.hotelId), repo.icalBlocks(session.hotelId)])
