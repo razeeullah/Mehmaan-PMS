@@ -1,5 +1,7 @@
 node_modules
 .next
+.open-next
+.dev.vars
 .env
 prisma/dev.db*
 tsconfig.tsbuildinfo
