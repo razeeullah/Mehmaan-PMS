@@ -82,9 +82,10 @@ const SCHEMA_STATEMENTS = [
 ];
 
 function getD1(): D1Database | undefined {
-  const ctx = (globalThis as Record<symbol, unknown>)[Symbol.for("__cloudflare-context__")] as
-    | { env?: { DB?: D1Database } }
+  const raw = (globalThis as Record<symbol, unknown>)[Symbol.for("__cloudflare-context__")] as
+    | { getStore?: () => { env?: { DB?: D1Database } }; env?: { DB?: D1Database } }
     | undefined;
+  const ctx = raw?.getStore ? raw.getStore() : raw;
   return ctx?.env?.DB;
 }
 
