@@ -1,27 +1,51 @@
 import { requireSession } from "@/lib/auth";
 import { getHotelState } from "@/lib/data";
-import { folioTotals, kpis, money, todayISO } from "@/lib/core";
+import { addDays, folioTotals, kpis, money, nightsBetween, todayISO } from "@/lib/core";
 import { PageHeader } from "@/components/server";
 
 export const dynamic = "force-dynamic";
 
-export default async function ReportsPage() {
+export default async function ReportsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ month?: string }>;
+}) {
   const session = await requireSession(["OWNER", "MANAGER", "FRONT_DESK", "ACCOUNTANT"]);
+  const { month: qMonth } = await searchParams;
   const { hotel, rooms, reservations, audit } = await getHotelState(session.hotelId);
   const t = todayISO();
+  const month = qMonth && /^\d{4}-\d{2}$/.test(qMonth) ? qMonth : t.slice(0, 7);
+  const monthStart = `${month}-01`;
+  const monthEnd = `${month}-31`;
+
   const k = kpis(rooms, reservations, t);
+
+  const monthRes = reservations.filter(
+    (r) => r.status !== "cancelled" && r.checkIn <= monthEnd && r.checkOut >= monthStart
+  );
 
   const bySource: Record<string, number> = {};
   const byMethod: Record<string, number> = {};
+  let monthlyRevenue = 0;
   let totalCollected = 0;
+  let roomNightsSold = 0;
 
-  reservations.filter((r) => r.status !== "cancelled").forEach((r) => {
-    bySource[r.source] = (bySource[r.source] || 0) + folioTotals(r).charges;
+  monthRes.forEach((r) => {
+    const { charges } = folioTotals(r);
+    monthlyRevenue += charges;
+    roomNightsSold += Math.max(1, nightsBetween(r.checkIn, r.checkOut));
+    bySource[r.source] = (bySource[r.source] || 0) + charges;
     r.payments.forEach((p) => {
       byMethod[p.method] = (byMethod[p.method] || 0) + p.amount;
       totalCollected += p.amount;
     });
   });
+
+  const sellableRooms = rooms.filter((r) => !r.maintenance).length;
+  const availableRoomNights = sellableRooms * 30;
+  const monthlyOccPct = availableRoomNights ? Math.min(100, Math.round((roomNightsSold / availableRoomNights) * 100)) : 0;
+  const monthlyAdr = roomNightsSold ? Math.round(monthlyRevenue / roomNightsSold) : 0;
+  const monthlyRevpar = availableRoomNights ? Math.round(monthlyRevenue / availableRoomNights) : 0;
 
   const unpaidCheckouts = reservations.filter(
     (r) => r.status === "checked_out" && folioTotals(r).balance > 0
@@ -38,21 +62,42 @@ export default async function ReportsPage() {
   return (
     <>
       <PageHeader
-        title="Reports & Reconciliation"
-        meta={`${hotel.name} · ${t}`}
+        title="Financial Reports & Register"
+        meta={`${hotel.name} · Month: ${month} · Retention policy: ${hotel.idRetentionDays ?? 90} days`}
         action={
-          <a className="primary" href="/api/reports/export">Export CSV</a>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <a className="ghost" href={`/api/reports/export?month=${month}`}>Export Excel (CSV)</a>
+            <a className="primary" href={`/api/reports/register?from=${monthStart}&to=${t}&output=print`} target="_blank" rel="noreferrer">
+              PDF Guest Register
+            </a>
+          </div>
         }
       />
 
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="toolbar" style={{ marginBottom: 12 }}>
+          <h2 style={{ margin: 0 }}>Monthly Financial Summary ({month})</h2>
+          <form method="GET" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input type="month" name="month" defaultValue={month} style={{ width: "auto" }} />
+            <button className="mini primary-mini" type="submit">Load Month</button>
+          </form>
+        </div>
+        <div className="grid kpis">
+          <div className="kpi"><small>Monthly Revenue</small><strong>{money(monthlyRevenue)}</strong><span>{monthRes.length} active/completed stays</span></div>
+          <div className="kpi"><small>Monthly Occupancy</small><strong>{monthlyOccPct}%</strong><span>{roomNightsSold} room-nights sold</span></div>
+          <div className="kpi"><small>Monthly ADR</small><strong>{money(monthlyAdr)}</strong><span>Avg daily rate</span></div>
+          <div className="kpi"><small>Monthly RevPAR</small><strong>{money(monthlyRevpar)}</strong><span>Tonight occ: {k.occupancyPct}%</span></div>
+        </div>
+      </div>
+
       <div className="grid two">
         <div className="card">
-          <h2>Payment method reconciliation</h2>
+          <h2>Payment method reconciliation ({month})</h2>
           <p className="hint" style={{ marginBottom: 12 }}>
             Total collected across all methods: <strong>{money(totalCollected)}</strong>
           </p>
           {Object.keys(byMethod).length === 0 ? (
-            <p className="hint">No payments recorded yet.</p>
+            <p className="hint">No payments recorded for {month}.</p>
           ) : (
             Object.entries(byMethod).map(([method, value]) => (
               <div key={method} style={{ marginBottom: 10 }}>
@@ -67,33 +112,45 @@ export default async function ReportsPage() {
         </div>
 
         <div className="card">
-          <h2>Revenue by booking source</h2>
-          {Object.entries(bySource).map(([source, value]) => (
-            <div key={source} style={{ marginBottom: 10 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 4 }}>
-                <strong>{source}</strong>
-                <span>{money(value)}</span>
+          <h2>Source-wise revenue ({month})</h2>
+          {Object.keys(bySource).length === 0 ? (
+            <p className="hint">No bookings for {month}.</p>
+          ) : (
+            Object.entries(bySource).map(([source, value]) => (
+              <div key={source} style={{ marginBottom: 10 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, marginBottom: 4 }}>
+                  <strong>{source}</strong>
+                  <span>{money(value)}</span>
+                </div>
+                <div className="bar"><i style={{ width: `${Math.round((value / maxSource) * 100)}%` }} /></div>
               </div>
-              <div className="bar"><i style={{ width: `${Math.round((value / maxSource) * 100)}%` }} /></div>
-            </div>
-          ))}
-          <p className="hint" style={{ marginTop: 12 }}>
-            Direct + WhatsApp share is the number to grow — every direct booking saves OTA commission.
-          </p>
+            ))
+          )}
         </div>
       </div>
 
       <div className="grid two" style={{ marginTop: 16 }}>
         <div className="card">
-          <h2>Today&apos;s snapshot</h2>
-          <table>
-            <tbody>
-              <tr><td>Occupancy</td><td><strong>{k.occupancyPct}%</strong></td></tr>
-              <tr><td>ADR</td><td><strong>{money(k.adr)}</strong></td></tr>
-              <tr><td>RevPAR</td><td><strong>{money(k.revpar)}</strong></td></tr>
-              <tr><td>Outstanding (active stays)</td><td><strong>{money(k.outstanding)}</strong></td></tr>
-            </tbody>
-          </table>
+          <h2>Police / Guest Register Export</h2>
+          <p className="hint" style={{ marginBottom: 12 }}>
+            Export guest register (Name, Encrypted-at-rest CNIC/Passport, Phone, Room, Check-in/Out) for any date range.
+          </p>
+          <form action="/api/reports/register" method="GET" target="_blank" style={{ display: "grid", gap: 10 }}>
+            <div className="row">
+              <label>From<input type="date" name="from" defaultValue={addDays(t, -30)} required /></label>
+              <label>To<input type="date" name="to" defaultValue={t} required /></label>
+            </div>
+            <label>Format
+              <select name="format" defaultValue={hotel.registerFormat || "standard"}>
+                <option value="standard">Standard Hotel Register</option>
+                <option value="police">Police Form Register (with Guest Count &amp; Status)</option>
+              </select>
+            </label>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button className="mini primary-mini" type="submit" name="output" value="csv">Download Excel (CSV)</button>
+              <button className="mini" type="submit" name="output" value="print">Printable PDF View</button>
+            </div>
+          </form>
         </div>
 
         <div className="card">

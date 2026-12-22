@@ -1,20 +1,23 @@
 import { repo, newId, nowISO, transaction } from "./db";
 import { ensureSeed } from "./seed";
-import { isRoomAvailable, nightsBetween } from "./core";
+import { isRoomAvailable, kpis, nightsBetween } from "./core";
+import { encryptIdNumber, maskIdNumber } from "./crypto";
 
 // All queries are scoped by hotelId (tenant isolation).
 export async function getHotelState(hotelId: string) {
   await ensureSeed();
   const hotel = await repo.hotelById(hotelId);
   if (!hotel) throw new Error("Hotel not found.");
-  const [roomTypes, rawRooms, charges, payments, rawReservations, rawAudit, guests] = await Promise.all([
+  const [roomTypes, rawRooms, charges, payments, rawReservations, rawAudit, guests, tasks, whatsappLogs] = await Promise.all([
     repo.roomTypes(hotelId),
     repo.rooms(hotelId),
     repo.charges(hotelId),
     repo.payments(hotelId),
     repo.reservations(hotelId),
-    repo.auditLogs(hotelId, 20),
+    repo.auditLogs(hotelId, 30),
     repo.guests(hotelId),
+    repo.guestTasks(hotelId),
+    repo.whatsappLogs(hotelId),
   ]);
 
   const typeById = new Map(roomTypes.map((t) => [t.id, t]));
@@ -24,7 +27,9 @@ export async function getHotelState(hotelId: string) {
     roomType: typeById.get(room.roomTypeId)!,
   }));
   const roomById = new Map(rooms.map((r) => [r.id, r]));
-  const guestById = new Map(guests.map((g) => [g.id, g]));
+  const guestById = new Map(
+    guests.map((g) => [g.id, { ...g, idNumber: maskIdNumber(g.idNumber) }])
+  );
   const chargesByRes = new Map<string, typeof charges>();
   for (const c of charges) {
     const list = chargesByRes.get(c.reservationId);
@@ -49,7 +54,26 @@ export async function getHotelState(hotelId: string) {
     ...a,
     createdAt: new Date(a.createdAt),
   }));
-  return { hotel, roomTypes, rooms, reservations, audit };
+  return { hotel, roomTypes, rooms, reservations, audit, tasks, whatsappLogs };
+}
+
+export async function getOwnerPortfolio(userId: string, date: string) {
+  await ensureSeed();
+  const memberships = await repo.userHotels(userId);
+  const properties = await Promise.all(
+    memberships.map(async (m) => {
+      const state = await getHotelState(m.hotelId);
+      const k = kpis(state.rooms, state.reservations, date);
+      return {
+        hotelId: m.hotelId,
+        name: state.hotel.name,
+        city: state.hotel.city,
+        role: m.role,
+        ...k,
+      };
+    })
+  );
+  return properties;
 }
 
 export async function audit(hotelId: string, actor: { userId?: string; name: string }, action: string) {
@@ -60,6 +84,8 @@ export type NewBooking = {
   guestName: string; phone: string; checkIn: string; checkOut: string;
   roomTypeId: string; guests: number; source: string;
   roomId?: string; ratePerNight?: number; notes?: string;
+  idType?: string; idNumber?: string; idConsent?: boolean;
+  autoCheckIn?: boolean;
 };
 
 export async function createBooking(hotelId: string, input: NewBooking, actorName: string) {
@@ -89,15 +115,26 @@ export async function createBooking(hotelId: string, input: NewBooking, actorNam
     }
     if (!free) throw new Error("No room of this type available for those dates.");
 
-    const guest = { id: newId(), hotelId, name: input.guestName.trim(), phone: input.phone.trim(), email: null };
+    const encryptedId = input.idNumber ? encryptIdNumber(input.idNumber) : null;
+    const guest = {
+      id: newId(),
+      hotelId,
+      name: input.guestName.trim(),
+      phone: input.phone.trim(),
+      email: null,
+      idType: input.idType || (encryptedId ? "CNIC" : null),
+      idNumber: encryptedId,
+    };
     await repo.insertGuest(guest);
     const nights = nightsBetween(input.checkIn, input.checkOut);
     const rate = input.ratePerNight && input.ratePerNight > 0 ? input.ratePerNight : roomType.baseRate;
+    const status = input.autoCheckIn ? "checked_in" : "confirmed";
     const reservation = {
       id: newId(), hotelId, roomId: free.id, guestId: guest.id,
       checkIn: input.checkIn, checkOut: input.checkOut,
-      guests: Math.max(1, input.guests || 2), status: "confirmed",
-      source: input.source, ratePerNight: rate, notes: input.notes?.trim() || null, createdAt: nowISO(),
+      guests: Math.max(1, input.guests || 2), status,
+      source: input.source, ratePerNight: rate, notes: input.notes?.trim() || null,
+      idConsent: input.idConsent ? 1 : 0, createdAt: nowISO(),
     };
     await repo.insertReservation(reservation);
     await repo.insertCharge({
@@ -106,8 +143,8 @@ export async function createBooking(hotelId: string, input: NewBooking, actorNam
     });
     await repo.insertAudit(
       hotelId, null, actorName,
-      `Booking created: ${guest.name}, Room ${free.number}, ${input.checkIn} → ${input.checkOut}`
+      `${input.autoCheckIn ? "30s Digital Check-in" : "Booking created"}: ${guest.name}, Room ${free.number}, ${input.checkIn} → ${input.checkOut}`
     );
-    return { reservation, room: free, roomType };
+    return { reservation, room: free, roomType, guest };
   });
 }

@@ -14,8 +14,12 @@ export function SidebarNav({ role }: { role: string }) {
     { href: "/rooms", label: "Rooms & Housekeeping" },
     ...(role !== "HOUSEKEEPING" ? [
       { href: "/guests", label: "Guests & VIPs" },
+      { href: "/whatsapp", label: "WhatsApp Automation" },
       { href: "/ai", label: "AI Assistant" },
-      { href: "/reports", label: "Reports & Audit" },
+      { href: "/reports", label: "Reports & Register" },
+    ] : []),
+    ...(["OWNER", "MANAGER"].includes(role) ? [
+      { href: "/owner", label: "Multi-Property" },
     ] : []),
     { href: "/book", label: "Direct Booking Page" },
   ];

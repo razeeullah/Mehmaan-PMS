@@ -49,6 +49,10 @@ export function FolioModal({
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showShift, setShowShift] = useState(false);
+  const [shiftOptions, setShiftOptions] = useState<{ id: string; number: string; roomTypeName: string; housekeeping: string; diffTotal: number; remainingNights: number }[]>([]);
+  const [targetRoomId, setTargetRoomId] = useState("");
+  const [adjustRate, setAdjustRate] = useState(true);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -91,6 +95,32 @@ export function FolioModal({
     setBusy(false);
   }
 
+  async function openShift() {
+    setShowShift(!showShift);
+    if (!showShift && shiftOptions.length === 0) {
+      const res = await fetch(`/api/reservations/${reservation.id}/shift`);
+      const data = await res.json().catch(() => ({}));
+      if (data.candidates) {
+        setShiftOptions(data.candidates);
+        if (data.candidates[0]) setTargetRoomId(data.candidates[0].id);
+      }
+    }
+  }
+
+  async function handleShift() {
+    if (!targetRoomId) return;
+    setBusy(true); setErr(""); setMsg("");
+    try {
+      const data = await postJson(`/api/reservations/${reservation.id}/shift`, { targetRoomId, adjustRate });
+      setMsg(data.message);
+      setShowShift(false);
+      router.refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Room shift failed.");
+    }
+    setBusy(false);
+  }
+
   async function handleAction(action: "checkin" | "checkout" | "cancel") {
     setBusy(true); setMsg(""); setErr("");
     try {
@@ -122,6 +152,9 @@ export function FolioModal({
           </div>
           <div className="no-print" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <a className="mini" href={`/stay/${reservation.id}`} target="_blank" rel="noreferrer">Guest portal</a>
+            {["confirmed", "checked_in"].includes(reservation.status) && (
+              <button className="mini" type="button" onClick={openShift}>Shift room</button>
+            )}
             <button className="mini" type="button" onClick={() => window.print()}>Print receipt</button>
             <a
               className="mini"
@@ -145,6 +178,37 @@ export function FolioModal({
 
         {msg && <div className="success no-print">{msg}</div>}
         {err && <div className="error no-print">{err}</div>}
+
+        {showShift && (
+          <div className="no-print" style={{ background: "#f6f8f6", padding: 12, borderRadius: 12, border: "1px solid var(--line)", display: "grid", gap: 10 }}>
+            <h3>One-Click Room Shift</h3>
+            {shiftOptions.length === 0 ? (
+              <p className="hint">No other available rooms for these dates.</p>
+            ) : (
+              <>
+                <label>Move to available room
+                  <select value={targetRoomId} onChange={(e) => setTargetRoomId(e.target.value)}>
+                    {shiftOptions.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        Room {o.number} ({o.roomTypeName}, {o.housekeeping}) — {o.diffTotal === 0 ? "Same rate" : `${o.diffTotal > 0 ? "+" : "-"}${money(Math.abs(o.diffTotal))} (${o.remainingNights} nt)`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 500, fontSize: 13 }}>
+                  <input type="checkbox" checked={adjustRate} onChange={(e) => setAdjustRate(e.target.checked)} style={{ width: "auto" }} />
+                  Apply rate difference to guest folio
+                </label>
+                <div className="actions">
+                  <button type="button" className="mini" onClick={() => setShowShift(false)}>Cancel</button>
+                  <button type="button" className="mini primary-mini" disabled={busy} onClick={handleShift}>
+                    {busy ? "Shifting…" : "Confirm Room Shift"}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         <div className="summary-strip">
           <div><small>Total charges</small><strong>{money(charges)}</strong></div>

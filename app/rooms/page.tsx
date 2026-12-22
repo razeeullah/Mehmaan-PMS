@@ -3,12 +3,13 @@ import { getHotelState } from "@/lib/data";
 import { todayISO } from "@/lib/core";
 import { PageHeader } from "@/components/server";
 import { RoomsBrowser } from "@/components/rooms-browser";
+import { TasksBoard } from "@/components/tasks-board";
 
 export const dynamic = "force-dynamic";
 
 export default async function RoomsPage() {
   const session = await requireSession();
-  const { hotel, rooms, reservations } = await getHotelState(session.hotelId);
+  const { hotel, rooms, reservations, tasks } = await getHotelState(session.hotelId);
   const items = rooms.map((room) => {
     const occ = reservations.find((r) => r.roomId === room.id && r.status === "checked_in");
     return {
@@ -25,6 +26,7 @@ export default async function RoomsPage() {
   return (
     <>
       <PageHeader title="Rooms & Housekeeping" meta={`${hotel.name} · ${todayISO()}`} />
+      <TasksBoard tasks={tasks} />
       <RoomsBrowser
         rooms={items}
         canManageMaintenance={session.role !== "HOUSEKEEPING"}

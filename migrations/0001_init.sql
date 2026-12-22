@@ -9,6 +9,11 @@ CREATE TABLE IF NOT EXISTS Hotel (
   currency TEXT DEFAULT 'PKR',
   checkInTime TEXT DEFAULT '14:00',
   checkOutTime TEXT DEFAULT '12:00',
+  wifiSsid TEXT,
+  wifiPassword TEXT,
+  googleReviewUrl TEXT,
+  idRetentionDays INTEGER DEFAULT 90,
+  registerFormat TEXT DEFAULT 'standard',
   createdAt TEXT NOT NULL
 );
 
@@ -64,6 +69,7 @@ CREATE TABLE IF NOT EXISTS Reservation (
   source TEXT NOT NULL,
   ratePerNight INTEGER NOT NULL,
   notes TEXT,
+  idConsent INTEGER DEFAULT 0,
   createdAt TEXT NOT NULL
 );
 
@@ -97,6 +103,40 @@ CREATE TABLE IF NOT EXISTS AuditLog (
   createdAt TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS GuestTask (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  reservationId TEXT NOT NULL REFERENCES Reservation(id),
+  roomNumber TEXT NOT NULL,
+  guestName TEXT NOT NULL,
+  category TEXT NOT NULL,
+  details TEXT,
+  status TEXT DEFAULT 'pending',
+  assignedRole TEXT DEFAULT 'HOUSEKEEPING',
+  createdAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS WhatsAppLog (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  reservationId TEXT,
+  phone TEXT NOT NULL,
+  template TEXT NOT NULL,
+  message TEXT NOT NULL,
+  direction TEXT DEFAULT 'outbound',
+  status TEXT DEFAULT 'sent',
+  humanTakeover INTEGER DEFAULT 0,
+  createdAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS UserHotel (
+  userId TEXT NOT NULL REFERENCES User(id),
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  role TEXT NOT NULL,
+  PRIMARY KEY (userId, hotelId)
+);
+
 CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn);
 CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut);
 CREATE INDEX IF NOT EXISTS idx_charge_hotel ON FolioCharge(hotelId, reservationId);
@@ -104,3 +144,5 @@ CREATE INDEX IF NOT EXISTS idx_payment_hotel ON Payment(hotelId, reservationId);
 CREATE INDEX IF NOT EXISTS idx_audit_hotel ON AuditLog(hotelId, createdAt);
 CREATE INDEX IF NOT EXISTS idx_guest_hotel ON Guest(hotelId);
 CREATE INDEX IF NOT EXISTS idx_room_hotel ON Room(hotelId);
+CREATE INDEX IF NOT EXISTS idx_task_hotel ON GuestTask(hotelId, status);
+CREATE INDEX IF NOT EXISTS idx_wa_hotel ON WhatsAppLog(hotelId, createdAt);

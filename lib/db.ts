@@ -8,7 +8,10 @@ import crypto from "crypto";
 export type Hotel = {
   id: string; slug: string; name: string; city: string; address: string;
   phone: string; whatsapp: string | null; currency: string;
-  checkInTime: string; checkOutTime: string; createdAt: string;
+  checkInTime: string; checkOutTime: string;
+  wifiSsid?: string | null; wifiPassword?: string | null;
+  googleReviewUrl?: string | null; idRetentionDays?: number;
+  registerFormat?: string | null; createdAt: string;
 };
 export type User = { id: string; hotelId: string; name: string; email: string; passwordHash: string; role: string };
 export type RoomType = { id: string; hotelId: string; name: string; baseRate: number; capacity: number };
@@ -23,7 +26,8 @@ export type Guest = {
 export type Reservation = {
   id: string; hotelId: string; roomId: string; guestId: string;
   checkIn: string; checkOut: string; guests: number; status: string;
-  source: string; ratePerNight: number; notes?: string | null; createdAt: string;
+  source: string; ratePerNight: number; notes?: string | null;
+  idConsent?: number; createdAt: string;
 };
 export type FolioCharge = { id: string; hotelId: string; reservationId: string; label: string; amount: number; createdAt?: string };
 export type Payment = { id: string; hotelId: string; reservationId: string; method: string; amount: number; createdAt?: string };
@@ -31,6 +35,17 @@ export type AuditLog = {
   id: string; hotelId: string; actorId: string | null; actorName: string | null;
   action: string; createdAt: string;
 };
+export type GuestTask = {
+  id: string; hotelId: string; reservationId: string; roomNumber: string; guestName: string;
+  category: string; details: string | null; status: string; assignedRole: string;
+  createdAt: string; updatedAt: string;
+};
+export type WhatsAppLog = {
+  id: string; hotelId: string; reservationId: string | null; phone: string;
+  template: string; message: string; direction: string; status: string;
+  humanTakeover: number; createdAt: string;
+};
+export type UserHotel = { userId: string; hotelId: string; role: string };
 
 type D1Prepared = {
   bind: (...values: unknown[]) => D1Prepared;
@@ -47,7 +62,9 @@ const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS Hotel (
     id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL, name TEXT NOT NULL, city TEXT NOT NULL,
     address TEXT NOT NULL, phone TEXT NOT NULL, whatsapp TEXT, currency TEXT DEFAULT 'PKR',
-    checkInTime TEXT DEFAULT '14:00', checkOutTime TEXT DEFAULT '12:00', createdAt TEXT NOT NULL)`,
+    checkInTime TEXT DEFAULT '14:00', checkOutTime TEXT DEFAULT '12:00',
+    wifiSsid TEXT, wifiPassword TEXT, googleReviewUrl TEXT,
+    idRetentionDays INTEGER DEFAULT 90, registerFormat TEXT DEFAULT 'standard', createdAt TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS User (
     id TEXT PRIMARY KEY, hotelId TEXT NOT NULL REFERENCES Hotel(id), name TEXT NOT NULL,
     email TEXT UNIQUE NOT NULL, passwordHash TEXT NOT NULL, role TEXT NOT NULL)`,
@@ -67,7 +84,7 @@ const SCHEMA_STATEMENTS = [
     roomId TEXT NOT NULL REFERENCES Room(id), guestId TEXT NOT NULL REFERENCES Guest(id),
     checkIn TEXT NOT NULL, checkOut TEXT NOT NULL, guests INTEGER DEFAULT 2,
     status TEXT DEFAULT 'confirmed', source TEXT NOT NULL, ratePerNight INTEGER NOT NULL,
-    notes TEXT, createdAt TEXT NOT NULL)`,
+    notes TEXT, idConsent INTEGER DEFAULT 0, createdAt TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS FolioCharge (
     id TEXT PRIMARY KEY, hotelId TEXT NOT NULL, reservationId TEXT NOT NULL REFERENCES Reservation(id),
     label TEXT NOT NULL, amount INTEGER NOT NULL, createdById TEXT, createdAt TEXT NOT NULL)`,
@@ -77,6 +94,22 @@ const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS AuditLog (
     id TEXT PRIMARY KEY, hotelId TEXT NOT NULL REFERENCES Hotel(id), actorId TEXT,
     actorName TEXT, action TEXT NOT NULL, createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS GuestTask (
+    id TEXT PRIMARY KEY, hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    reservationId TEXT NOT NULL REFERENCES Reservation(id),
+    roomNumber TEXT NOT NULL, guestName TEXT NOT NULL, category TEXT NOT NULL,
+    details TEXT, status TEXT DEFAULT 'pending', assignedRole TEXT DEFAULT 'HOUSEKEEPING',
+    createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS WhatsAppLog (
+    id TEXT PRIMARY KEY, hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    reservationId TEXT, phone TEXT NOT NULL, template TEXT NOT NULL,
+    message TEXT NOT NULL, direction TEXT DEFAULT 'outbound', status TEXT DEFAULT 'sent',
+    humanTakeover INTEGER DEFAULT 0, createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS UserHotel (
+    userId TEXT NOT NULL REFERENCES User(id),
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    role TEXT NOT NULL,
+    PRIMARY KEY (userId, hotelId))`,
   `CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn)`,
   `CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut)`,
   `CREATE INDEX IF NOT EXISTS idx_charge_hotel ON FolioCharge(hotelId, reservationId)`,
@@ -84,6 +117,8 @@ const SCHEMA_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_audit_hotel ON AuditLog(hotelId, createdAt)`,
   `CREATE INDEX IF NOT EXISTS idx_guest_hotel ON Guest(hotelId)`,
   `CREATE INDEX IF NOT EXISTS idx_room_hotel ON Room(hotelId)`,
+  `CREATE INDEX IF NOT EXISTS idx_task_hotel ON GuestTask(hotelId, status)`,
+  `CREATE INDEX IF NOT EXISTS idx_wa_hotel ON WhatsAppLog(hotelId, createdAt)`,
 ];
 
 function getD1(): D1Database | undefined {
@@ -100,6 +135,25 @@ async function ensureD1Schema(d1: D1Database) {
   const exists = await d1.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='Hotel'").first();
   if (!exists) {
     await d1.batch(SCHEMA_STATEMENTS.map((s) => d1.prepare(s)));
+  } else {
+    const taskExists = await d1.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='GuestTask'").first();
+    if (!taskExists) {
+      await d1.batch([
+        ...SCHEMA_STATEMENTS.slice(9),
+      ].map((s) => d1.prepare(s)));
+    }
+    const ensureD1Col = async (table: string, col: string, def: string) => {
+      const info = await d1.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
+      if (!(info.results || []).some((c) => c.name === col)) {
+        await d1.prepare(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`).run();
+      }
+    };
+    await ensureD1Col("Hotel", "wifiSsid", "TEXT");
+    await ensureD1Col("Hotel", "wifiPassword", "TEXT");
+    await ensureD1Col("Hotel", "googleReviewUrl", "TEXT");
+    await ensureD1Col("Hotel", "idRetentionDays", "INTEGER DEFAULT 90");
+    await ensureD1Col("Hotel", "registerFormat", "TEXT DEFAULT 'standard'");
+    await ensureD1Col("Reservation", "idConsent", "INTEGER DEFAULT 0");
   }
   d1SchemaReady = true;
 }
@@ -128,18 +182,21 @@ function getNodeDb(): NodeSqliteDb {
   fsMod.mkdirSync(pathMod.dirname(dbPath), { recursive: true });
   const db = new sqliteMod.DatabaseSync(dbPath);
   db.exec("PRAGMA busy_timeout = 15000;");
-  const ready = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='Hotel'").get();
-  if (!ready) {
-    db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
-    for (const stmt of SCHEMA_STATEMENTS) db.exec(stmt + ";");
-  }
+  for (const stmt of SCHEMA_STATEMENTS) db.exec(stmt + ";");
+
   const ensureColumn = (table: string, col: string, def: string) => {
     const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
     if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def};`);
   };
+  ensureColumn("Hotel", "wifiSsid", "TEXT");
+  ensureColumn("Hotel", "wifiPassword", "TEXT");
+  ensureColumn("Hotel", "googleReviewUrl", "TEXT");
+  ensureColumn("Hotel", "idRetentionDays", "INTEGER DEFAULT 90");
+  ensureColumn("Hotel", "registerFormat", "TEXT DEFAULT 'standard'");
   ensureColumn("Guest", "vip", "INTEGER DEFAULT 0");
   ensureColumn("Guest", "notes", "TEXT");
   ensureColumn("Reservation", "notes", "TEXT");
+  ensureColumn("Reservation", "idConsent", "INTEGER DEFAULT 0");
 
   if (process.env.NODE_ENV !== "production") globalForDb.pmsNodeDb = db;
   return db;
@@ -188,16 +245,30 @@ export async function transaction<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 export const repo = {
+  hotels: () => all<Hotel>("SELECT * FROM Hotel ORDER BY createdAt ASC"),
   hotelBySlug: (slug: string) => one<Hotel>("SELECT * FROM Hotel WHERE slug = ?", slug),
   hotelById: (id: string) => one<Hotel>("SELECT * FROM Hotel WHERE id = ?", id),
   insertHotel: (h: Hotel) => run(
-    "INSERT INTO Hotel (id,slug,name,city,address,phone,whatsapp,currency,checkInTime,checkOutTime,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-    h.id, h.slug, h.name, h.city, h.address, h.phone, h.whatsapp, h.currency, h.checkInTime, h.checkOutTime, h.createdAt),
+    "INSERT INTO Hotel (id,slug,name,city,address,phone,whatsapp,currency,checkInTime,checkOutTime,wifiSsid,wifiPassword,googleReviewUrl,idRetentionDays,registerFormat,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    h.id, h.slug, h.name, h.city, h.address, h.phone, h.whatsapp, h.currency, h.checkInTime, h.checkOutTime,
+    h.wifiSsid ?? null, h.wifiPassword ?? null, h.googleReviewUrl ?? null,
+    h.idRetentionDays ?? 90, h.registerFormat ?? "standard", h.createdAt),
+  updateHotelSettings: (id: string, data: { wifiSsid: string | null; wifiPassword: string | null; googleReviewUrl: string | null; idRetentionDays: number; registerFormat: string }) =>
+    run("UPDATE Hotel SET wifiSsid = ?, wifiPassword = ?, googleReviewUrl = ?, idRetentionDays = ?, registerFormat = ? WHERE id = ?",
+      data.wifiSsid, data.wifiPassword, data.googleReviewUrl, data.idRetentionDays, data.registerFormat, id),
 
   userByEmail: (email: string) => one<User>("SELECT * FROM User WHERE email = ?", email),
   insertUser: (u: User) => run(
     "INSERT INTO User (id,hotelId,name,email,passwordHash,role) VALUES (?,?,?,?,?,?)",
     u.id, u.hotelId, u.name, u.email, u.passwordHash, u.role),
+  userHotels: (userId: string) =>
+    all<UserHotel & { hotelName: string; hotelCity: string }>(
+      "SELECT uh.userId, uh.hotelId, uh.role, h.name as hotelName, h.city as hotelCity FROM UserHotel uh JOIN Hotel h ON uh.hotelId = h.id WHERE uh.userId = ? ORDER BY h.createdAt ASC",
+      userId
+    ),
+  insertUserHotel: (uh: UserHotel) => run(
+    "INSERT OR IGNORE INTO UserHotel (userId,hotelId,role) VALUES (?,?,?)",
+    uh.userId, uh.hotelId, uh.role),
 
   roomTypes: (hotelId: string) =>
     all<RoomType>("SELECT * FROM RoomType WHERE hotelId = ? ORDER BY baseRate ASC", hotelId),
@@ -225,12 +296,17 @@ export const repo = {
     all<Guest>("SELECT * FROM Guest WHERE hotelId = ? ORDER BY name ASC", hotelId),
   guestById: (id: string) => one<Guest>("SELECT * FROM Guest WHERE id = ?", id),
   insertGuest: (g: Guest) => run(
-    "INSERT INTO Guest (id,hotelId,name,phone,email) VALUES (?,?,?,?,?)",
-    g.id, g.hotelId, g.name, g.phone, g.email),
+    "INSERT INTO Guest (id,hotelId,name,phone,email,idType,idNumber) VALUES (?,?,?,?,?,?,?)",
+    g.id, g.hotelId, g.name, g.phone, g.email, g.idType ?? null, g.idNumber ?? null),
   setGuestVip: (hotelId: string, id: string, vip: number) =>
     run("UPDATE Guest SET vip = ? WHERE hotelId = ? AND id = ?", vip, hotelId, id),
   updateGuestDetails: (id: string, email: string | null, idType: string | null, idNumber: string | null) =>
     run("UPDATE Guest SET email = ?, idType = ?, idNumber = ? WHERE id = ?", email, idType, idNumber, id),
+  purgeExpiredGuestIds: (hotelId: string, cutoffIso: string) =>
+    run(
+      "UPDATE Guest SET idNumber = NULL WHERE hotelId = ? AND idNumber IS NOT NULL AND id IN (SELECT guestId FROM Reservation WHERE hotelId = ? AND checkOut < ? AND status IN ('checked_out','cancelled'))",
+      hotelId, hotelId, cutoffIso
+    ),
 
   reservations: (hotelId: string) =>
     all<Reservation>("SELECT * FROM Reservation WHERE hotelId = ? ORDER BY checkIn ASC", hotelId),
@@ -239,12 +315,14 @@ export const repo = {
   reservationPublicById: (id: string) =>
     one<Reservation>("SELECT * FROM Reservation WHERE id = ?", id),
   insertReservation: (r: Reservation) => run(
-    "INSERT INTO Reservation (id,hotelId,roomId,guestId,checkIn,checkOut,guests,status,source,ratePerNight,notes,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-    r.id, r.hotelId, r.roomId, r.guestId, r.checkIn, r.checkOut, r.guests, r.status, r.source, r.ratePerNight, r.notes ?? null, r.createdAt),
+    "INSERT INTO Reservation (id,hotelId,roomId,guestId,checkIn,checkOut,guests,status,source,ratePerNight,notes,idConsent,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    r.id, r.hotelId, r.roomId, r.guestId, r.checkIn, r.checkOut, r.guests, r.status, r.source, r.ratePerNight, r.notes ?? null, r.idConsent ?? 0, r.createdAt),
   setReservationStatus: (id: string, status: string) =>
     run("UPDATE Reservation SET status = ? WHERE id = ?", status, id),
   setReservationNotes: (id: string, notes: string) =>
     run("UPDATE Reservation SET notes = ? WHERE id = ?", notes, id),
+  shiftReservationRoom: (id: string, roomId: string, ratePerNight: number) =>
+    run("UPDATE Reservation SET roomId = ?, ratePerNight = ? WHERE id = ?", roomId, ratePerNight, id),
 
   charges: (hotelId: string) =>
     all<FolioCharge>("SELECT * FROM FolioCharge WHERE hotelId = ?", hotelId),
@@ -258,9 +336,25 @@ export const repo = {
     "INSERT INTO Payment (id,hotelId,reservationId,method,amount,createdById,createdAt) VALUES (?,?,?,?,?,?,?)",
     p.id, p.hotelId, p.reservationId, p.method, p.amount, p.createdById ?? null, nowISO()),
 
-  auditLogs: (hotelId: string, take = 20) =>
+  auditLogs: (hotelId: string, take = 30) =>
     all<AuditLog>("SELECT * FROM AuditLog WHERE hotelId = ? ORDER BY createdAt DESC LIMIT ?", hotelId, take),
   insertAudit: (hotelId: string, actorId: string | null, actorName: string | null, action: string) => run(
     "INSERT INTO AuditLog (id,hotelId,actorId,actorName,action,createdAt) VALUES (?,?,?,?,?,?)",
     newId(), hotelId, actorId, actorName, action, nowISO()),
+
+  guestTasks: (hotelId: string) =>
+    all<GuestTask>("SELECT * FROM GuestTask WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 50", hotelId),
+  insertGuestTask: (t: GuestTask) => run(
+    "INSERT INTO GuestTask (id,hotelId,reservationId,roomNumber,guestName,category,details,status,assignedRole,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+    t.id, t.hotelId, t.reservationId, t.roomNumber, t.guestName, t.category, t.details, t.status, t.assignedRole, t.createdAt, t.updatedAt),
+  updateGuestTaskStatus: (hotelId: string, id: string, status: string) =>
+    run("UPDATE GuestTask SET status = ?, updatedAt = ? WHERE hotelId = ? AND id = ?", status, nowISO(), hotelId, id),
+
+  whatsappLogs: (hotelId: string) =>
+    all<WhatsAppLog>("SELECT * FROM WhatsAppLog WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 100", hotelId),
+  insertWhatsappLog: (w: WhatsAppLog) => run(
+    "INSERT INTO WhatsAppLog (id,hotelId,reservationId,phone,template,message,direction,status,humanTakeover,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?)",
+    w.id, w.hotelId, w.reservationId, w.phone, w.template, w.message, w.direction, w.status, w.humanTakeover, w.createdAt),
+  setWhatsappTakeover: (hotelId: string, phone: string, takeover: number) =>
+    run("UPDATE WhatsAppLog SET humanTakeover = ? WHERE hotelId = ? AND phone = ?", takeover, hotelId, phone),
 };

@@ -3,12 +3,13 @@ import { requireSession } from "@/lib/auth";
 import { getHotelState } from "@/lib/data";
 import { kpis, money, ownerBriefing, todayISO } from "@/lib/core";
 import { PageHeader, ReservationTable } from "@/components/server";
+import { QuickCheckInButton } from "@/components/quick-checkin-modal";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   const session = await requireSession();
-  const { hotel, rooms, reservations } = await getHotelState(session.hotelId);
+  const { hotel, rooms, reservations, tasks } = await getHotelState(session.hotelId);
   const t = todayISO();
   const k = kpis(rooms, reservations, t);
   const today = reservations.filter(
@@ -17,6 +18,7 @@ export default async function DashboardPage() {
   const cleanCount = rooms.filter((r) => !r.maintenance && r.housekeeping === "clean").length;
   const inspectedCount = rooms.filter((r) => !r.maintenance && r.housekeeping === "inspected").length;
   const maintCount = rooms.filter((r) => r.maintenance).length;
+  const openTasks = tasks.filter((x) => x.status !== "done").length;
 
   return (
     <>
@@ -25,9 +27,9 @@ export default async function DashboardPage() {
         meta={`${hotel.city} · ${t} · ${session.role.replace("_", " ")}`}
         action={
           session.role !== "HOUSEKEEPING" ? (
-            <div style={{ display: "flex", gap: 8 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <Link className="ghost" href="/calendar">Tape chart</Link>
-              <Link className="primary" href="/reservations">+ New booking</Link>
+              <QuickCheckInButton rooms={rooms} today={t} />
             </div>
           ) : undefined
         }
@@ -73,6 +75,7 @@ export default async function DashboardPage() {
               <span className="badge warn">{cleanCount} Clean</span>
               <span className="badge bad">{k.dirty} Dirty</span>
               {maintCount > 0 && <span className="badge grey">{maintCount} Maintenance</span>}
+              {openTasks > 0 && <span className="badge bad">{openTasks} Open guest task(s)</span>}
             </div>
             <Link className="mini" href="/rooms">Open housekeeping board →</Link>
           </div>

@@ -1,12 +1,22 @@
 import { notFound } from "next/navigation";
 import { repo } from "@/lib/db";
 import { folioTotals, money, nightsBetween } from "@/lib/core";
+import { maskIdNumber, verifyStayToken } from "@/lib/crypto";
 import { StayPortalActions } from "@/components/stay-portal";
 
 export const dynamic = "force-dynamic";
 
-export default async function StayPortalPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function StayPortalPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ t?: string }>;
+}) {
   const { id } = await params;
+  const { t: token } = await searchParams;
+  if (token && !verifyStayToken(id, token)) notFound();
+
   const reservation = await repo.reservationPublicById(id);
   if (!reservation) notFound();
 
@@ -18,6 +28,7 @@ export default async function StayPortalPage({ params }: { params: Promise<{ id:
 
   const charges = (await repo.charges(hotel.id)).filter((c) => c.reservationId === reservation.id);
   const payments = (await repo.payments(hotel.id)).filter((p) => p.reservationId === reservation.id);
+  const tasks = (await repo.guestTasks(hotel.id)).filter((t) => t.reservationId === reservation.id);
   const { charges: totalCharges, paid, balance } = folioTotals({
     ...reservation,
     charges,
@@ -32,11 +43,11 @@ export default async function StayPortalPage({ params }: { params: Promise<{ id:
   };
 
   return (
-    <div style={{ maxWidth: 960, margin: "0 auto", padding: "28px 20px", display: "grid", gap: 18 }}>
+    <div style={{ maxWidth: 960, margin: "0 auto", padding: "24px 16px", display: "grid", gap: 18 }}>
       <header style={{ marginBottom: 0 }}>
         <div>
           <h1>{hotel.name.replace(" (pilot)", "")} · Stay Portal</h1>
-          <p>{hotel.address} · Check-in {hotel.checkInTime} / Check-out {hotel.checkOutTime}</p>
+          <p>{hotel.address} · Phone: {hotel.phone} · Check-out: <strong>{hotel.checkOutTime}</strong></p>
         </div>
         <span className={`badge ${reservation.status === "checked_in" ? "" : reservation.status === "confirmed" ? "warn" : "grey"}`}>
           {statusLabel[reservation.status] || reservation.status}
@@ -53,16 +64,20 @@ export default async function StayPortalPage({ params }: { params: Promise<{ id:
           <strong>{reservation.checkIn} → {reservation.checkOut} ({nights} night{nights === 1 ? "" : "s"})</strong>
         </div>
         <div>
-          <small>Balance Due</small>
-          <strong style={{ color: balance > 0 ? "var(--red)" : "var(--green)" }}>
-            {balance > 0 ? money(balance) : "Settled"}
-          </strong>
+          <small>Wi-Fi Access</small>
+          <strong>{hotel.wifiSsid || "Ask front desk"}</strong>
+          {hotel.wifiPassword && <small>Password: {hotel.wifiPassword}</small>}
         </div>
       </div>
 
       <div className="grid two">
         <div className="card">
-          <h2>Your Live Bill (Folio)</h2>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <h2 style={{ margin: 0 }}>Your Live Bill</h2>
+            <strong style={{ color: balance > 0 ? "var(--red)" : "var(--green)" }}>
+              {balance > 0 ? `${money(balance)} due` : "Settled"}
+            </strong>
+          </div>
           <div style={{ display: "grid", gap: 14 }}>
             <div>
               <h3>Charges ({money(totalCharges)})</h3>
@@ -99,11 +114,13 @@ export default async function StayPortalPage({ params }: { params: Promise<{ id:
 
         <StayPortalActions
           reservationId={reservation.id}
+          token={token}
           status={reservation.status}
           initialEmail={guest.email || ""}
           initialIdType={guest.idType || "CNIC"}
-          initialIdNumber={guest.idNumber || ""}
+          initialIdNumber={maskIdNumber(guest.idNumber) || ""}
           initialNotes={reservation.notes || ""}
+          tasks={tasks}
         />
       </div>
     </div>
