@@ -27,9 +27,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       await sendCheckInWelcome(hotel, reservation, guest.name, guest.phone, room.number, origin);
     }
   } else if (action === "checkout" && reservation.status === "checked_in") {
+    const now = new Date().toISOString();
     await repo.setReservationStatus(id, "checked_out");
-    await repo.setReservationCheckTimes(id, "checkOutAt", new Date().toISOString());
-    await repo.setHousekeeping(reservation.roomId, "dirty");
+    await repo.setReservationCheckTimes(id, "checkOutAt", now);
+    await repo.setHousekeeping(reservation.roomId, "dirty", now);
     await audit(session.hotelId, session, `${guest?.name} checked out (Room ${room?.number})`);
     if (hotel && guest && room) {
       const allCharges = (await repo.charges(session.hotelId)).filter((c) => c.reservationId === id);

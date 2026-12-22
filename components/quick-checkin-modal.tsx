@@ -318,8 +318,10 @@ export function QuickCheckInButton({
                   </label>
                 </div>
 
-                {chosenRoom?.housekeeping === "dirty" && (
-                  <div className="warn-box">Warning: Room {chosenRoom.number} is marked <strong>dirty</strong>.</div>
+                {chosenRoom && chosenRoom.housekeeping !== "inspected" && (
+                  <div className="warn-box">
+                    Warning: Room {chosenRoom.number} is marked <strong>{chosenRoom.housekeeping}</strong> (not yet inspected by supervisor/front desk).
+                  </div>
                 )}
 
                 <div className="row">

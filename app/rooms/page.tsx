@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function RoomsPage() {
   const session = await requireSession();
   const { hotel, rooms, reservations, tasks } = await getHotelState(session.hotelId);
+  const isHk = session.role === "HOUSEKEEPING";
   const items = rooms.map((room) => {
     const occ = reservations.find((r) => r.roomId === room.id && r.status === "checked_in");
     return {
@@ -19,7 +20,7 @@ export default async function RoomsPage() {
       housekeeping: room.housekeeping,
       maintenance: room.maintenance,
       roomType: { name: room.roomType.name, baseRate: room.roomType.baseRate },
-      occupant: occ ? { guestName: occ.guest.name, checkOut: occ.checkOut } : null,
+      occupant: occ && !isHk ? { guestName: occ.guest.name, checkOut: occ.checkOut } : null,
     };
   });
 

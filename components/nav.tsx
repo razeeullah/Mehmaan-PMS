@@ -12,6 +12,7 @@ export function SidebarNav({ role }: { role: string }) {
     { href: "/calendar", label: "Tape Chart" },
     { href: "/reservations", label: "Reservations" },
     { href: "/rooms", label: "Rooms & Housekeeping" },
+    { href: "/housekeeping", label: "Housekeeping Mobile" },
     ...(role !== "HOUSEKEEPING" ? [
       { href: "/guests", label: "Guests & VIPs" },
       { href: "/register", label: "Guest Register" },

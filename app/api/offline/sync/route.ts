@@ -49,10 +49,14 @@ export async function POST(req: Request) {
         const roomId = String(p.roomId || "");
         const hkStatus = String(p.status || "");
         const room = await repo.roomById(session.hotelId, roomId);
-        if (room && ["dirty", "clean", "inspected"].includes(hkStatus)) {
-          await repo.setHousekeeping(roomId, hkStatus);
-          await audit(session.hotelId, session, `Room ${room.number} marked ${hkStatus} ${metaTag}`);
-          outcome = { status: "synced", message: `Room ${room.number} → ${hkStatus}` };
+        if (room && ["dirty", "cleaning", "clean", "inspected"].includes(hkStatus)) {
+          if (hkStatus === "inspected" && session.role === "HOUSEKEEPING") {
+            outcome = { status: "denied", message: "Only supervisor/front desk can mark Inspected." };
+          } else {
+            await repo.setHousekeeping(roomId, hkStatus);
+            await audit(session.hotelId, session, `Room ${room.number} marked ${hkStatus} ${metaTag}`);
+            outcome = { status: "synced", message: `Room ${room.number} → ${hkStatus}` };
+          }
         }
       } else if (item.type === "checkin") {
         const resId = String(p.reservationId || "");

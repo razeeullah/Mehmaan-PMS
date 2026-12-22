@@ -25,6 +25,28 @@ export type RoomType = {
 export type Room = {
   id: string; hotelId: string; roomTypeId: string; number: string; floor: string | null;
   housekeeping: string; maintenance: number;
+  assignedStaffId?: string | null; assignedStaffName?: string | null;
+  hkDirtyAt?: string | null; hkCleanedAt?: string | null;
+};
+export type HousekeepingStaff = {
+  id: string; hotelId: string; name: string; pinHash: string; active: number; createdAt: string;
+};
+export type MaintenanceTicket = {
+  id: string; hotelId: string; roomId: string; roomNumber: string;
+  category: string; description: string; photoData?: string | null;
+  status: string; markOutOfOrder: number; reportedByName: string;
+  resolvedByName?: string | null; createdAt: string; updatedAt: string;
+};
+export type LostFoundItem = {
+  id: string; hotelId: string; roomId?: string | null; roomNumber: string;
+  item: string; notes?: string | null; photoData?: string | null;
+  foundByName: string; status: string; claimedBy?: string | null;
+  createdAt: string; updatedAt: string;
+};
+export type HousekeepingLog = {
+  id: string; hotelId: string; roomId: string; roomNumber: string;
+  staffId?: string | null; staffName: string; fromStatus: string;
+  toStatus: string; turnaroundMinutes?: number | null; createdAt: string;
 };
 export type Guest = {
   id: string; hotelId: string; name: string; phone: string; email: string | null;
@@ -262,6 +284,51 @@ const SCHEMA_STATEMENTS = [
     reportJson TEXT NOT NULL,
     createdAt TEXT NOT NULL,
     UNIQUE(hotelId, businessDate))`,
+  `CREATE TABLE IF NOT EXISTS HousekeepingStaff (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    name TEXT NOT NULL,
+    pinHash TEXT NOT NULL,
+    active INTEGER DEFAULT 1,
+    createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS MaintenanceTicket (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    roomId TEXT NOT NULL REFERENCES Room(id),
+    roomNumber TEXT NOT NULL,
+    category TEXT NOT NULL,
+    description TEXT NOT NULL,
+    photoData TEXT,
+    status TEXT DEFAULT 'open',
+    markOutOfOrder INTEGER DEFAULT 0,
+    reportedByName TEXT NOT NULL,
+    resolvedByName TEXT,
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS LostFoundItem (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    roomId TEXT,
+    roomNumber TEXT NOT NULL,
+    item TEXT NOT NULL,
+    notes TEXT,
+    photoData TEXT,
+    foundByName TEXT NOT NULL,
+    status TEXT DEFAULT 'found',
+    claimedBy TEXT,
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS HousekeepingLog (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    roomId TEXT NOT NULL,
+    roomNumber TEXT NOT NULL,
+    staffId TEXT,
+    staffName TEXT NOT NULL,
+    fromStatus TEXT NOT NULL,
+    toStatus TEXT NOT NULL,
+    turnaroundMinutes INTEGER,
+    createdAt TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn)`,
   `CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut)`,
   `CREATE INDEX IF NOT EXISTS idx_charge_hotel ON FolioCharge(hotelId, reservationId)`,
@@ -317,7 +384,15 @@ async function ensureD1Schema(d1: D1Database) {
     await ensureD1Col("FolioCharge", "businessDate", "TEXT");
     await ensureD1Col("FolioCharge", "idempotencyKey", "TEXT");
     await ensureD1Col("Payment", "businessDate", "TEXT");
+    await ensureD1Col("Room", "assignedStaffId", "TEXT");
+    await ensureD1Col("Room", "assignedStaffName", "TEXT");
+    await ensureD1Col("Room", "hkDirtyAt", "TEXT");
+    await ensureD1Col("Room", "hkCleanedAt", "TEXT");
     await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("NightAudit"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("HousekeepingStaff"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("MaintenanceTicket"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("LostFoundItem"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("HousekeepingLog"))!).run();
     await ensureD1Col("RoomType", "otaAllotment", "INTEGER");
     await ensureD1Col("RoomType", "icalToken", "TEXT");
     await ensureD1Col("RoomType", "icalImportUrl", "TEXT");
@@ -384,6 +459,10 @@ function getNodeDb(): NodeSqliteDb {
   ensureColumn("FolioCharge", "businessDate", "TEXT");
   ensureColumn("FolioCharge", "idempotencyKey", "TEXT");
   ensureColumn("Payment", "businessDate", "TEXT");
+  ensureColumn("Room", "assignedStaffId", "TEXT");
+  ensureColumn("Room", "assignedStaffName", "TEXT");
+  ensureColumn("Room", "hkDirtyAt", "TEXT");
+  ensureColumn("Room", "hkCleanedAt", "TEXT");
   ensureColumn("RoomType", "otaAllotment", "INTEGER");
   ensureColumn("RoomType", "icalToken", "TEXT");
   ensureColumn("RoomType", "icalImportUrl", "TEXT");
@@ -504,8 +583,14 @@ export const repo = {
   insertRoom: (r: Room) => run(
     "INSERT INTO Room (id,hotelId,roomTypeId,number,floor,housekeeping,maintenance) VALUES (?,?,?,?,?,?,?)",
     r.id, r.hotelId, r.roomTypeId, r.number, r.floor, r.housekeeping, r.maintenance),
-  setHousekeeping: (id: string, status: string) =>
-    run("UPDATE Room SET housekeeping = ? WHERE id = ?", status, id),
+  setHousekeeping: (id: string, status: string, dirtyAt?: string | null, cleanedAt?: string | null) =>
+    dirtyAt !== undefined
+      ? run("UPDATE Room SET housekeeping = ?, hkDirtyAt = ? WHERE id = ?", status, dirtyAt, id)
+      : cleanedAt !== undefined
+      ? run("UPDATE Room SET housekeeping = ?, hkCleanedAt = ? WHERE id = ?", status, cleanedAt, id)
+      : run("UPDATE Room SET housekeeping = ? WHERE id = ?", status, id),
+  setRoomAssignee: (hotelId: string, id: string, staffId: string | null, staffName: string | null) =>
+    run("UPDATE Room SET assignedStaffId = ?, assignedStaffName = ? WHERE hotelId = ? AND id = ?", staffId, staffName, hotelId, id),
   setRoomMaintenance: (id: string, maintenance: number) =>
     run("UPDATE Room SET maintenance = ? WHERE id = ?", maintenance, id),
 
@@ -620,6 +705,38 @@ export const repo = {
   insertNightAudit: (n: NightAudit) => run(
     "INSERT INTO NightAudit (id,hotelId,businessDate,status,closedAt,closedById,closedByName,roomRevenuePaisa,taxTotalPaisa,collectedNetPaisa,cashExpectedPaisa,cashCountedPaisa,cashVariancePaisa,varianceReason,varianceApprovedBy,exceptionsJson,reportJson,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     n.id, n.hotelId, n.businessDate, n.status, n.closedAt, n.closedById, n.closedByName, n.roomRevenuePaisa, n.taxTotalPaisa, n.collectedNetPaisa, n.cashExpectedPaisa, n.cashCountedPaisa, n.cashVariancePaisa, n.varianceReason, n.varianceApprovedBy, n.exceptionsJson, n.reportJson, n.createdAt),
+
+  hkStaff: (hotelId: string) =>
+    all<HousekeepingStaff>("SELECT * FROM HousekeepingStaff WHERE hotelId = ? AND active = 1 ORDER BY name ASC", hotelId),
+  hkStaffById: (hotelId: string, id: string) =>
+    one<HousekeepingStaff>("SELECT * FROM HousekeepingStaff WHERE hotelId = ? AND id = ?", hotelId, id),
+  insertHkStaff: (s: HousekeepingStaff) => run(
+    "INSERT INTO HousekeepingStaff (id,hotelId,name,pinHash,active,createdAt) VALUES (?,?,?,?,?,?)",
+    s.id, s.hotelId, s.name, s.pinHash, s.active, s.createdAt),
+
+  maintenanceTickets: (hotelId: string) =>
+    all<MaintenanceTicket>("SELECT * FROM MaintenanceTicket WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 100", hotelId),
+  maintenanceTicketById: (hotelId: string, id: string) =>
+    one<MaintenanceTicket>("SELECT * FROM MaintenanceTicket WHERE hotelId = ? AND id = ?", hotelId, id),
+  insertMaintenanceTicket: (t: MaintenanceTicket) => run(
+    "INSERT INTO MaintenanceTicket (id,hotelId,roomId,roomNumber,category,description,photoData,status,markOutOfOrder,reportedByName,resolvedByName,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    t.id, t.hotelId, t.roomId, t.roomNumber, t.category, t.description, t.photoData ?? null, t.status, t.markOutOfOrder, t.reportedByName, t.resolvedByName ?? null, t.createdAt, t.updatedAt),
+  updateMaintenanceTicketStatus: (hotelId: string, id: string, status: string, resolvedByName: string | null) =>
+    run("UPDATE MaintenanceTicket SET status = ?, resolvedByName = ?, updatedAt = ? WHERE hotelId = ? AND id = ?", status, resolvedByName, nowISO(), hotelId, id),
+
+  lostFoundItems: (hotelId: string) =>
+    all<LostFoundItem>("SELECT * FROM LostFoundItem WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 100", hotelId),
+  insertLostFoundItem: (l: LostFoundItem) => run(
+    "INSERT INTO LostFoundItem (id,hotelId,roomId,roomNumber,item,notes,photoData,foundByName,status,claimedBy,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+    l.id, l.hotelId, l.roomId ?? null, l.roomNumber, l.item, l.notes ?? null, l.photoData ?? null, l.foundByName, l.status, l.claimedBy ?? null, l.createdAt, l.updatedAt),
+  updateLostFoundStatus: (hotelId: string, id: string, status: string, claimedBy: string | null) =>
+    run("UPDATE LostFoundItem SET status = ?, claimedBy = ?, updatedAt = ? WHERE hotelId = ? AND id = ?", status, claimedBy, nowISO(), hotelId, id),
+
+  hkLogs: (hotelId: string) =>
+    all<HousekeepingLog>("SELECT * FROM HousekeepingLog WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 200", hotelId),
+  insertHkLog: (l: HousekeepingLog) => run(
+    "INSERT INTO HousekeepingLog (id,hotelId,roomId,roomNumber,staffId,staffName,fromStatus,toStatus,turnaroundMinutes,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?)",
+    l.id, l.hotelId, l.roomId, l.roomNumber, l.staffId ?? null, l.staffName, l.fromStatus, l.toStatus, l.turnaroundMinutes ?? null, l.createdAt),
   setRoomTypeOta: (hotelId: string, id: string, otaAllotment: number | null, icalToken: string | null, icalImportUrl: string | null) =>
     run("UPDATE RoomType SET otaAllotment = ?, icalToken = ?, icalImportUrl = ? WHERE hotelId = ? AND id = ?",
       otaAllotment, icalToken, icalImportUrl, hotelId, id),

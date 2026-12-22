@@ -54,6 +54,10 @@ CREATE TABLE IF NOT EXISTS Room (
   floor TEXT,
   housekeeping TEXT DEFAULT 'clean',
   maintenance INTEGER DEFAULT 0,
+  assignedStaffId TEXT,
+  assignedStaffName TEXT,
+  hkDirtyAt TEXT,
+  hkCleanedAt TEXT,
   UNIQUE(hotelId, number)
 );
 
@@ -270,6 +274,59 @@ CREATE TABLE IF NOT EXISTS NightAudit (
   reportJson TEXT NOT NULL,
   createdAt TEXT NOT NULL,
   UNIQUE(hotelId, businessDate)
+);
+
+CREATE TABLE IF NOT EXISTS HousekeepingStaff (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  name TEXT NOT NULL,
+  pinHash TEXT NOT NULL,
+  active INTEGER DEFAULT 1,
+  createdAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS MaintenanceTicket (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  roomId TEXT NOT NULL REFERENCES Room(id),
+  roomNumber TEXT NOT NULL,
+  category TEXT NOT NULL,
+  description TEXT NOT NULL,
+  photoData TEXT,
+  status TEXT DEFAULT 'open',
+  markOutOfOrder INTEGER DEFAULT 0,
+  reportedByName TEXT NOT NULL,
+  resolvedByName TEXT,
+  createdAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS LostFoundItem (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  roomId TEXT,
+  roomNumber TEXT NOT NULL,
+  item TEXT NOT NULL,
+  notes TEXT,
+  photoData TEXT,
+  foundByName TEXT NOT NULL,
+  status TEXT DEFAULT 'found',
+  claimedBy TEXT,
+  createdAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS HousekeepingLog (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  roomId TEXT NOT NULL,
+  roomNumber TEXT NOT NULL,
+  staffId TEXT,
+  staffName TEXT NOT NULL,
+  fromStatus TEXT NOT NULL,
+  toStatus TEXT NOT NULL,
+  turnaroundMinutes INTEGER,
+  createdAt TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn);

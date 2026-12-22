@@ -8,8 +8,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!session) return NextResponse.json({ error: "Not authorized." }, { status: 403 });
   const { id } = await params;
   const { status } = await req.json().catch(() => ({}));
-  if (!["dirty", "clean", "inspected"].includes(status)) {
+  if (!["dirty", "cleaning", "clean", "inspected"].includes(status)) {
     return NextResponse.json({ error: "Invalid housekeeping status." }, { status: 400 });
+  }
+  if (status === "inspected" && session.role === "HOUSEKEEPING") {
+    return NextResponse.json({ error: "Supervisor or Front Desk must inspect room." }, { status: 403 });
   }
   const room = await repo.roomById(session.hotelId, id);
   if (!room) return NextResponse.json({ error: "Room not found." }, { status: 404 });

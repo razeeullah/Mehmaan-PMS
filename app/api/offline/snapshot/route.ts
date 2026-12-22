@@ -16,6 +16,7 @@ export async function GET() {
   ]);
 
   const t = todayISO();
+  const isHk = session.role === "HOUSEKEEPING";
   const activeRes = reservations
     .filter((r) => ["confirmed", "checked_in"].includes(r.status) || r.checkOut === t)
     .map((r) => ({
@@ -24,9 +25,9 @@ export async function GET() {
       checkIn: r.checkIn,
       checkOut: r.checkOut,
       status: r.status,
-      guestName: r.guest.name,
-      phone: r.guest.phone,
-      balancePaisa: folioTotals(r as never).balance,
+      guestName: isHk ? "" : r.guest.name,
+      phone: isHk ? "" : r.guest.phone,
+      balancePaisa: isHk ? 0 : folioTotals(r as never).balance,
     }));
 
   return NextResponse.json({
