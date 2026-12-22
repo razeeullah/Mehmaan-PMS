@@ -17,6 +17,9 @@ export const siteConfig = {
   supportHours: "Daily, 9:00 AM – 11:00 PM PKT (Urdu & English)",
   // TODO (Owner): Set max refund Front Desk can approve without Owner/Manager (in paisa; 500000 = Rs 5,000)
   frontDeskRefundLimitPaisa: Number(process.env.FRONT_DESK_REFUND_LIMIT_PAISA || 500000),
+  // TODO (Owner): Default Night Audit placeholders (per-hotel overrides stored in Hotel.nightAuditConfigJson)
+  defaultNoShowFeePaisa: Number(process.env.DEFAULT_NOSHOW_FEE_PAISA || 0),
+  defaultCashVarianceThresholdPaisa: Number(process.env.DEFAULT_CASH_VARIANCE_THRESHOLD_PAISA || 50000), // Rs 500
 
   pricingTiers: [
     {

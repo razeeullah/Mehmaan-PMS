@@ -18,6 +18,7 @@ export function SidebarNav({ role }: { role: string }) {
       { href: "/ota", label: "OTA Inbox" },
       { href: "/whatsapp", label: "WhatsApp & Templates" },
       { href: "/ai", label: "AI Assistant" },
+      { href: "/night-audit", label: "Night Audit" },
       { href: "/reports", label: "Reports & Register" },
     ] : []),
     ...(["OWNER", "MANAGER"].includes(role) ? [

@@ -14,7 +14,8 @@ export type Hotel = {
   registerFormat?: string | null; registerLicenseNo?: string | null;
   breakfastTime?: string | null; paymentAccountDetails?: string | null;
   whatsappTemplates?: string | null; otaInboundToken?: string | null;
-  otaCommissionsJson?: string | null; taxConfigJson?: string | null; createdAt: string;
+  otaCommissionsJson?: string | null; taxConfigJson?: string | null;
+  businessDate?: string | null; nightAuditConfigJson?: string | null; createdAt: string;
 };
 export type User = { id: string; hotelId: string; name: string; email: string; passwordHash: string; role: string };
 export type RoomType = {
@@ -40,8 +41,22 @@ export type Reservation = {
   idOverrideReason?: string | null; otaBookingId?: string | null;
   commissionPaisa?: number; createdAt: string;
 };
-export type FolioCharge = { id: string; hotelId: string; reservationId: string; label: string; amount: number; createdAt?: string };
-export type Payment = { id: string; hotelId: string; reservationId: string; method: string; amount: number; createdAt?: string };
+export type FolioCharge = {
+  id: string; hotelId: string; reservationId: string; label: string; amount: number;
+  businessDate?: string | null; idempotencyKey?: string | null; createdAt?: string;
+};
+export type Payment = {
+  id: string; hotelId: string; reservationId: string; method: string; amount: number;
+  reference?: string | null; businessDate?: string | null; createdAt?: string;
+};
+export type NightAudit = {
+  id: string; hotelId: string; businessDate: string; status: string;
+  closedAt: string; closedById: string | null; closedByName: string | null;
+  roomRevenuePaisa: number; taxTotalPaisa: number; collectedNetPaisa: number;
+  cashExpectedPaisa: number; cashCountedPaisa: number; cashVariancePaisa: number;
+  varianceReason: string | null; varianceApprovedBy: string | null;
+  exceptionsJson: string; reportJson: string; createdAt: string;
+};
 export type AuditLog = {
   id: string; hotelId: string; actorId: string | null; actorName: string | null;
   action: string; createdAt: string;
@@ -227,6 +242,26 @@ const SCHEMA_STATEMENTS = [
     existingReservationId TEXT,
     status TEXT DEFAULT 'open',
     createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS NightAudit (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    businessDate TEXT NOT NULL,
+    status TEXT DEFAULT 'closed',
+    closedAt TEXT NOT NULL,
+    closedById TEXT,
+    closedByName TEXT,
+    roomRevenuePaisa INTEGER DEFAULT 0,
+    taxTotalPaisa INTEGER DEFAULT 0,
+    collectedNetPaisa INTEGER DEFAULT 0,
+    cashExpectedPaisa INTEGER DEFAULT 0,
+    cashCountedPaisa INTEGER DEFAULT 0,
+    cashVariancePaisa INTEGER DEFAULT 0,
+    varianceReason TEXT,
+    varianceApprovedBy TEXT,
+    exceptionsJson TEXT NOT NULL,
+    reportJson TEXT NOT NULL,
+    createdAt TEXT NOT NULL,
+    UNIQUE(hotelId, businessDate))`,
   `CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn)`,
   `CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut)`,
   `CREATE INDEX IF NOT EXISTS idx_charge_hotel ON FolioCharge(hotelId, reservationId)`,
@@ -277,6 +312,12 @@ async function ensureD1Schema(d1: D1Database) {
     await ensureD1Col("Hotel", "otaInboundToken", "TEXT");
     await ensureD1Col("Hotel", "otaCommissionsJson", "TEXT");
     await ensureD1Col("Hotel", "taxConfigJson", "TEXT");
+    await ensureD1Col("Hotel", "businessDate", "TEXT");
+    await ensureD1Col("Hotel", "nightAuditConfigJson", "TEXT");
+    await ensureD1Col("FolioCharge", "businessDate", "TEXT");
+    await ensureD1Col("FolioCharge", "idempotencyKey", "TEXT");
+    await ensureD1Col("Payment", "businessDate", "TEXT");
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("NightAudit"))!).run();
     await ensureD1Col("RoomType", "otaAllotment", "INTEGER");
     await ensureD1Col("RoomType", "icalToken", "TEXT");
     await ensureD1Col("RoomType", "icalImportUrl", "TEXT");
@@ -338,6 +379,11 @@ function getNodeDb(): NodeSqliteDb {
   ensureColumn("Hotel", "otaInboundToken", "TEXT");
   ensureColumn("Hotel", "otaCommissionsJson", "TEXT");
   ensureColumn("Hotel", "taxConfigJson", "TEXT");
+  ensureColumn("Hotel", "businessDate", "TEXT");
+  ensureColumn("Hotel", "nightAuditConfigJson", "TEXT");
+  ensureColumn("FolioCharge", "businessDate", "TEXT");
+  ensureColumn("FolioCharge", "idempotencyKey", "TEXT");
+  ensureColumn("Payment", "businessDate", "TEXT");
   ensureColumn("RoomType", "otaAllotment", "INTEGER");
   ensureColumn("RoomType", "icalToken", "TEXT");
   ensureColumn("RoomType", "icalImportUrl", "TEXT");
@@ -505,15 +551,17 @@ export const repo = {
 
   charges: (hotelId: string) =>
     all<FolioCharge>("SELECT * FROM FolioCharge WHERE hotelId = ?", hotelId),
+  chargeByIdempotency: (hotelId: string, key: string) =>
+    one<FolioCharge>("SELECT * FROM FolioCharge WHERE hotelId = ? AND idempotencyKey = ?", hotelId, key),
   insertCharge: (c: FolioCharge & { createdById?: string | null }) => run(
-    "INSERT INTO FolioCharge (id,hotelId,reservationId,label,amount,createdById,createdAt) VALUES (?,?,?,?,?,?,?)",
-    c.id, c.hotelId, c.reservationId, c.label, c.amount, c.createdById ?? null, nowISO()),
+    "INSERT INTO FolioCharge (id,hotelId,reservationId,label,amount,businessDate,idempotencyKey,createdById,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+    c.id, c.hotelId, c.reservationId, c.label, c.amount, c.businessDate ?? null, c.idempotencyKey ?? null, c.createdById ?? null, c.createdAt ?? nowISO()),
 
   payments: (hotelId: string) =>
     all<Payment>("SELECT * FROM Payment WHERE hotelId = ?", hotelId),
   insertPayment: (p: Payment & { createdById?: string | null; reference?: string | null }) => run(
-    "INSERT INTO Payment (id,hotelId,reservationId,method,amount,reference,createdById,createdAt) VALUES (?,?,?,?,?,?,?,?)",
-    p.id, p.hotelId, p.reservationId, p.method, p.amount, p.reference ?? null, p.createdById ?? null, nowISO()),
+    "INSERT INTO Payment (id,hotelId,reservationId,method,amount,reference,businessDate,createdById,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+    p.id, p.hotelId, p.reservationId, p.method, p.amount, p.reference ?? null, p.businessDate ?? null, p.createdById ?? null, p.createdAt ?? nowISO()),
 
   auditLogs: (hotelId: string, take = 30) =>
     all<AuditLog>("SELECT * FROM AuditLog WHERE hotelId = ? ORDER BY createdAt DESC LIMIT ?", hotelId, take),
@@ -560,6 +608,18 @@ export const repo = {
     run("UPDATE Hotel SET otaInboundToken = ?, otaCommissionsJson = ? WHERE id = ?", otaInboundToken, otaCommissionsJson, id),
   setHotelTaxConfig: (id: string, taxConfigJson: string) =>
     run("UPDATE Hotel SET taxConfigJson = ? WHERE id = ?", taxConfigJson, id),
+  setBusinessDate: (id: string, businessDate: string) =>
+    run("UPDATE Hotel SET businessDate = ? WHERE id = ?", businessDate, id),
+  setNightAuditConfig: (id: string, nightAuditConfigJson: string) =>
+    run("UPDATE Hotel SET nightAuditConfigJson = ? WHERE id = ?", nightAuditConfigJson, id),
+
+  nightAudits: (hotelId: string) =>
+    all<NightAudit>("SELECT * FROM NightAudit WHERE hotelId = ? ORDER BY businessDate DESC LIMIT 60", hotelId),
+  nightAuditByDate: (hotelId: string, businessDate: string) =>
+    one<NightAudit>("SELECT * FROM NightAudit WHERE hotelId = ? AND businessDate = ?", hotelId, businessDate),
+  insertNightAudit: (n: NightAudit) => run(
+    "INSERT INTO NightAudit (id,hotelId,businessDate,status,closedAt,closedById,closedByName,roomRevenuePaisa,taxTotalPaisa,collectedNetPaisa,cashExpectedPaisa,cashCountedPaisa,cashVariancePaisa,varianceReason,varianceApprovedBy,exceptionsJson,reportJson,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    n.id, n.hotelId, n.businessDate, n.status, n.closedAt, n.closedById, n.closedByName, n.roomRevenuePaisa, n.taxTotalPaisa, n.collectedNetPaisa, n.cashExpectedPaisa, n.cashCountedPaisa, n.cashVariancePaisa, n.varianceReason, n.varianceApprovedBy, n.exceptionsJson, n.reportJson, n.createdAt),
   setRoomTypeOta: (hotelId: string, id: string, otaAllotment: number | null, icalToken: string | null, icalImportUrl: string | null) =>
     run("UPDATE RoomType SET otaAllotment = ?, icalToken = ?, icalImportUrl = ? WHERE hotelId = ? AND id = ?",
       otaAllotment, icalToken, icalImportUrl, hotelId, id),

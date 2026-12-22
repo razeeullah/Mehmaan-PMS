@@ -4,6 +4,7 @@ import { newId, repo } from "@/lib/db";
 import { audit } from "@/lib/data";
 import { money, toPaisa } from "@/lib/core";
 import { siteConfig } from "@/lib/site-config";
+import { assertBusinessDateWritable, getHotelBusinessDate } from "@/lib/night-audit";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
@@ -38,6 +39,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const reservation = await repo.reservationById(session.hotelId, id);
   if (!reservation) return NextResponse.json({ error: "Reservation not found." }, { status: 404 });
+  const hotel = await repo.hotelById(session.hotelId);
+  const targetDate = body.businessDate ? String(body.businessDate) : (hotel ? getHotelBusinessDate(hotel) : undefined);
+  if (targetDate) {
+    const lockCheck = await assertBusinessDateWritable(session.hotelId, targetDate, session, body.overrideReason);
+    if (!lockCheck.ok) {
+      return NextResponse.json({ error: lockCheck.error }, { status: lockCheck.status });
+    }
+  }
   const guest = await repo.guestById(reservation.guestId);
 
   const reference = `Refund: ${reason}${paymentId ? ` (ref ${paymentId.slice(0, 8)})` : ""}`;
@@ -48,6 +57,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     method,
     amount: -amountPaisa,
     reference,
+    businessDate: targetDate,
     createdById: session.userId,
   });
 

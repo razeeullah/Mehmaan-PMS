@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS Hotel (
   otaInboundToken TEXT,
   otaCommissionsJson TEXT,
   taxConfigJson TEXT,
+  businessDate TEXT,
+  nightAuditConfigJson TEXT,
   createdAt TEXT NOT NULL
 );
 
@@ -100,6 +102,8 @@ CREATE TABLE IF NOT EXISTS FolioCharge (
   reservationId TEXT NOT NULL REFERENCES Reservation(id),
   label TEXT NOT NULL,
   amount INTEGER NOT NULL,
+  businessDate TEXT,
+  idempotencyKey TEXT,
   createdById TEXT,
   createdAt TEXT NOT NULL
 );
@@ -111,6 +115,7 @@ CREATE TABLE IF NOT EXISTS Payment (
   method TEXT NOT NULL,
   amount INTEGER NOT NULL,
   reference TEXT,
+  businessDate TEXT,
   createdById TEXT,
   createdAt TEXT NOT NULL
 );
@@ -243,6 +248,28 @@ CREATE TABLE IF NOT EXISTS SyncConflict (
   existingReservationId TEXT,
   status TEXT DEFAULT 'open',
   createdAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS NightAudit (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  businessDate TEXT NOT NULL,
+  status TEXT DEFAULT 'closed',
+  closedAt TEXT NOT NULL,
+  closedById TEXT,
+  closedByName TEXT,
+  roomRevenuePaisa INTEGER DEFAULT 0,
+  taxTotalPaisa INTEGER DEFAULT 0,
+  collectedNetPaisa INTEGER DEFAULT 0,
+  cashExpectedPaisa INTEGER DEFAULT 0,
+  cashCountedPaisa INTEGER DEFAULT 0,
+  cashVariancePaisa INTEGER DEFAULT 0,
+  varianceReason TEXT,
+  varianceApprovedBy TEXT,
+  exceptionsJson TEXT NOT NULL,
+  reportJson TEXT NOT NULL,
+  createdAt TEXT NOT NULL,
+  UNIQUE(hotelId, businessDate)
 );
 
 CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn);

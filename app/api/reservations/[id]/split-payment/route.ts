@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { newId, repo } from "@/lib/db";
 import { audit } from "@/lib/data";
 import { money, toPaisa } from "@/lib/core";
+import { assertBusinessDateWritable, getHotelBusinessDate } from "@/lib/night-audit";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
@@ -25,6 +26,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const reservation = await repo.reservationById(session.hotelId, id);
   if (!reservation) return NextResponse.json({ error: "Reservation not found." }, { status: 404 });
+  const hotel = await repo.hotelById(session.hotelId);
+  const targetDate = body.businessDate ? String(body.businessDate) : (hotel ? getHotelBusinessDate(hotel) : undefined);
+  if (targetDate) {
+    const lockCheck = await assertBusinessDateWritable(session.hotelId, targetDate, session, body.overrideReason);
+    if (!lockCheck.ok) {
+      return NextResponse.json({ error: lockCheck.error }, { status: lockCheck.status });
+    }
+  }
   const guest = await repo.guestById(reservation.guestId);
 
   let totalPaisa = 0;
@@ -37,6 +46,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       method: s.method,
       amount: s.amountPaisa,
       reference: "Split payment",
+      businessDate: targetDate,
       createdById: session.userId,
     });
   }
