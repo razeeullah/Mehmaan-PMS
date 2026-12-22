@@ -374,6 +374,10 @@ export const repo = {
     run("UPDATE Reservation SET notes = ? WHERE id = ?", notes, id),
   shiftReservationRoom: (id: string, roomId: string, ratePerNight: number) =>
     run("UPDATE Reservation SET roomId = ?, ratePerNight = ? WHERE id = ?", roomId, ratePerNight, id),
+  updateReservationStay: (id: string, checkOut: string, roomId?: string, ratePerNight?: number) =>
+    roomId
+      ? run("UPDATE Reservation SET checkOut = ?, roomId = ?, ratePerNight = ? WHERE id = ?", checkOut, roomId, ratePerNight ?? 0, id)
+      : run("UPDATE Reservation SET checkOut = ? WHERE id = ?", checkOut, id),
 
   charges: (hotelId: string) =>
     all<FolioCharge>("SELECT * FROM FolioCharge WHERE hotelId = ?", hotelId),
@@ -383,9 +387,9 @@ export const repo = {
 
   payments: (hotelId: string) =>
     all<Payment>("SELECT * FROM Payment WHERE hotelId = ?", hotelId),
-  insertPayment: (p: Payment & { createdById?: string | null }) => run(
-    "INSERT INTO Payment (id,hotelId,reservationId,method,amount,createdById,createdAt) VALUES (?,?,?,?,?,?,?)",
-    p.id, p.hotelId, p.reservationId, p.method, p.amount, p.createdById ?? null, nowISO()),
+  insertPayment: (p: Payment & { createdById?: string | null; reference?: string | null }) => run(
+    "INSERT INTO Payment (id,hotelId,reservationId,method,amount,reference,createdById,createdAt) VALUES (?,?,?,?,?,?,?,?)",
+    p.id, p.hotelId, p.reservationId, p.method, p.amount, p.reference ?? null, p.createdById ?? null, nowISO()),
 
   auditLogs: (hotelId: string, take = 30) =>
     all<AuditLog>("SELECT * FROM AuditLog WHERE hotelId = ? ORDER BY createdAt DESC LIMIT ?", hotelId, take),

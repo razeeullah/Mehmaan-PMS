@@ -15,6 +15,8 @@ export const siteConfig = {
   supportWhatsapp: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP || "923000000000",
   supportWhatsappDisplay: process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP_DISPLAY || "+92 300 0000000 (Placeholder)",
   supportHours: "Daily, 9:00 AM – 11:00 PM PKT (Urdu & English)",
+  // TODO (Owner): Set max refund Front Desk can approve without Owner/Manager (in paisa; 500000 = Rs 5,000)
+  frontDeskRefundLimitPaisa: Number(process.env.FRONT_DESK_REFUND_LIMIT_PAISA || 500000),
 
   pricingTiers: [
     {

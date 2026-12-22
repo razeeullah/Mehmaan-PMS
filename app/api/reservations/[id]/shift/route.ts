@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { newId, repo } from "@/lib/db";
 import { audit } from "@/lib/data";
-import { isRoomAvailable, money, nightsBetween, todayISO } from "@/lib/core";
+import { isRoomAvailable, money, nightsBetween, todayISO, toPaisa } from "@/lib/core";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession();
@@ -52,7 +52,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "Not authorized." }, { status: 403 });
   }
   const { id } = await params;
-  const { targetRoomId, adjustRate = true } = await req.json().catch(() => ({}));
+  const body = await req.json().catch(() => ({}));
+  const targetRoomId = String(body.targetRoomId || "");
+  const rateMode: "keep" | "new" | "custom" =
+    body.rateMode === "keep" || body.rateMode === "custom"
+      ? body.rateMode
+      : body.adjustRate === false
+      ? "keep"
+      : "new";
+  const reason = String(body.reason || "").trim();
+
   const reservation = await repo.reservationById(session.hotelId, id);
   if (!reservation || !["confirmed", "checked_in"].includes(reservation.status)) {
     return NextResponse.json({ error: "Only active reservations can be shifted." }, { status: 400 });
@@ -60,7 +69,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const [oldRoom, newRoom, guest, allRes] = await Promise.all([
     repo.roomById(session.hotelId, reservation.roomId),
-    repo.roomById(session.hotelId, String(targetRoomId || "")),
+    repo.roomById(session.hotelId, targetRoomId),
     repo.guestById(reservation.guestId),
     repo.reservations(session.hotelId),
   ]);
@@ -81,19 +90,30 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   const remainingNights = Math.max(1, nightsBetween(from, reservation.checkOut));
-  const diffTotal = (newType.baseRate - reservation.ratePerNight) * remainingNights;
+  let adjustmentPaisa = 0;
+  let newRatePerNight = reservation.ratePerNight;
 
-  await repo.shiftReservationRoom(id, newRoom.id, adjustRate ? newType.baseRate : reservation.ratePerNight);
+  if (rateMode === "new") {
+    newRatePerNight = newType.baseRate;
+    adjustmentPaisa = (newType.baseRate - reservation.ratePerNight) * remainingNights;
+  } else if (rateMode === "custom") {
+    if (!reason) {
+      return NextResponse.json({ error: "Reason is required for a custom rate adjustment." }, { status: 400 });
+    }
+    adjustmentPaisa = toPaisa(Number(body.customAdjustmentRs || 0));
+  }
+
+  await repo.shiftReservationRoom(id, newRoom.id, newRatePerNight);
   if (reservation.status === "checked_in" && oldRoom) {
     await repo.setHousekeeping(oldRoom.id, "dirty");
   }
-  if (adjustRate && diffTotal !== 0) {
+  if (adjustmentPaisa !== 0) {
     await repo.insertCharge({
       id: newId(),
       hotelId: session.hotelId,
       reservationId: id,
-      label: `Room shift ${oldRoom?.number || "?"} → ${newRoom.number} (${remainingNights} nt diff)`,
-      amount: diffTotal,
+      label: `Room shift ${oldRoom?.number || "?"} → ${newRoom.number}${reason ? ` (${reason})` : ` (${remainingNights} nt)`}`,
+      amount: adjustmentPaisa,
       createdById: session.userId,
     });
   }
@@ -101,7 +121,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   await audit(
     session.hotelId,
     session,
-    `Room shifted: ${guest?.name} ${oldRoom?.number} → ${newRoom.number}${adjustRate && diffTotal !== 0 ? ` (folio adjusted ${diffTotal > 0 ? "+" : "-"}${money(Math.abs(diffTotal))})` : " (no rate change)"}`
+    `Room shifted: ${guest?.name} Room ${oldRoom?.number} → Room ${newRoom.number} [${rateMode}]${adjustmentPaisa !== 0 ? ` (${adjustmentPaisa > 0 ? "+" : "-"}${money(Math.abs(adjustmentPaisa))})` : ""}${reason ? ` — ${reason}` : ""}`
   );
 
   return NextResponse.json({ ok: true, message: `Shifted to Room ${newRoom.number}.` });
