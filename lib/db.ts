@@ -15,7 +15,8 @@ export type Hotel = {
   breakfastTime?: string | null; paymentAccountDetails?: string | null;
   whatsappTemplates?: string | null; otaInboundToken?: string | null;
   otaCommissionsJson?: string | null; taxConfigJson?: string | null;
-  businessDate?: string | null; nightAuditConfigJson?: string | null; createdAt: string;
+  businessDate?: string | null; nightAuditConfigJson?: string | null;
+  waAutomationEnabled?: number; waHoldMinutes?: number; waPhoneNumberId?: string | null; createdAt: string;
 };
 export type User = { id: string; hotelId: string; name: string; email: string; passwordHash: string; role: string };
 export type RoomType = {
@@ -91,7 +92,14 @@ export type GuestTask = {
 export type WhatsAppLog = {
   id: string; hotelId: string; reservationId: string | null; phone: string;
   template: string; message: string; direction: string; status: string;
-  humanTakeover: number; createdAt: string;
+  humanTakeover: number; externalMessageId?: string | null;
+  needsApproval?: number; approvedBy?: string | null; createdAt: string;
+};
+export type WhatsAppHold = {
+  id: string; hotelId: string; phone: string; guestName: string;
+  roomTypeId: string; roomId: string; checkIn: string; checkOut: string;
+  guests: number; totalPaisa: number; depositAmountPaisa: number;
+  status: string; expiresAt: string; reservationId?: string | null; createdAt: string;
 };
 export type UserHotel = { userId: string; hotelId: string; role: string };
 export type TrialLead = {
@@ -329,6 +337,22 @@ const SCHEMA_STATEMENTS = [
     toStatus TEXT NOT NULL,
     turnaroundMinutes INTEGER,
     createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS WhatsAppHold (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    phone TEXT NOT NULL,
+    guestName TEXT NOT NULL,
+    roomTypeId TEXT NOT NULL REFERENCES RoomType(id),
+    roomId TEXT NOT NULL REFERENCES Room(id),
+    checkIn TEXT NOT NULL,
+    checkOut TEXT NOT NULL,
+    guests INTEGER DEFAULT 2,
+    totalPaisa INTEGER NOT NULL,
+    depositAmountPaisa INTEGER DEFAULT 0,
+    status TEXT DEFAULT 'active',
+    expiresAt TEXT NOT NULL,
+    reservationId TEXT,
+    createdAt TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn)`,
   `CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut)`,
   `CREATE INDEX IF NOT EXISTS idx_charge_hotel ON FolioCharge(hotelId, reservationId)`,
@@ -381,6 +405,13 @@ async function ensureD1Schema(d1: D1Database) {
     await ensureD1Col("Hotel", "taxConfigJson", "TEXT");
     await ensureD1Col("Hotel", "businessDate", "TEXT");
     await ensureD1Col("Hotel", "nightAuditConfigJson", "TEXT");
+    await ensureD1Col("Hotel", "waAutomationEnabled", "INTEGER DEFAULT 1");
+    await ensureD1Col("Hotel", "waHoldMinutes", "INTEGER DEFAULT 120");
+    await ensureD1Col("Hotel", "waPhoneNumberId", "TEXT");
+    await ensureD1Col("WhatsAppLog", "externalMessageId", "TEXT");
+    await ensureD1Col("WhatsAppLog", "needsApproval", "INTEGER DEFAULT 0");
+    await ensureD1Col("WhatsAppLog", "approvedBy", "TEXT");
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("WhatsAppHold"))!).run();
     await ensureD1Col("FolioCharge", "businessDate", "TEXT");
     await ensureD1Col("FolioCharge", "idempotencyKey", "TEXT");
     await ensureD1Col("Payment", "businessDate", "TEXT");
@@ -456,6 +487,12 @@ function getNodeDb(): NodeSqliteDb {
   ensureColumn("Hotel", "taxConfigJson", "TEXT");
   ensureColumn("Hotel", "businessDate", "TEXT");
   ensureColumn("Hotel", "nightAuditConfigJson", "TEXT");
+  ensureColumn("Hotel", "waAutomationEnabled", "INTEGER DEFAULT 1");
+  ensureColumn("Hotel", "waHoldMinutes", "INTEGER DEFAULT 120");
+  ensureColumn("Hotel", "waPhoneNumberId", "TEXT");
+  ensureColumn("WhatsAppLog", "externalMessageId", "TEXT");
+  ensureColumn("WhatsAppLog", "needsApproval", "INTEGER DEFAULT 0");
+  ensureColumn("WhatsAppLog", "approvedBy", "TEXT");
   ensureColumn("FolioCharge", "businessDate", "TEXT");
   ensureColumn("FolioCharge", "idempotencyKey", "TEXT");
   ensureColumn("Payment", "businessDate", "TEXT");
@@ -663,12 +700,35 @@ export const repo = {
     run("UPDATE GuestTask SET status = ?, updatedAt = ? WHERE hotelId = ? AND id = ?", status, nowISO(), hotelId, id),
 
   whatsappLogs: (hotelId: string) =>
-    all<WhatsAppLog>("SELECT * FROM WhatsAppLog WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 100", hotelId),
+    all<WhatsAppLog>("SELECT * FROM WhatsAppLog WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 150", hotelId),
+  waLogById: (hotelId: string, id: string) =>
+    one<WhatsAppLog>("SELECT * FROM WhatsAppLog WHERE hotelId = ? AND id = ?", hotelId, id),
+  waLogByExternalId: (hotelId: string, externalId: string) =>
+    one<WhatsAppLog>("SELECT * FROM WhatsAppLog WHERE hotelId = ? AND externalMessageId = ?", hotelId, externalId),
   insertWhatsappLog: (w: WhatsAppLog) => run(
-    "INSERT INTO WhatsAppLog (id,hotelId,reservationId,phone,template,message,direction,status,humanTakeover,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?)",
-    w.id, w.hotelId, w.reservationId, w.phone, w.template, w.message, w.direction, w.status, w.humanTakeover, w.createdAt),
+    "INSERT INTO WhatsAppLog (id,hotelId,reservationId,phone,template,message,direction,status,humanTakeover,externalMessageId,needsApproval,approvedBy,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    w.id, w.hotelId, w.reservationId, w.phone, w.template, w.message, w.direction, w.status, w.humanTakeover, w.externalMessageId ?? null, w.needsApproval ?? 0, w.approvedBy ?? null, w.createdAt),
+  approveWhatsappDraft: (hotelId: string, id: string, status: string, approvedBy: string) =>
+    run("UPDATE WhatsAppLog SET needsApproval = 0, status = ?, approvedBy = ? WHERE hotelId = ? AND id = ?", status, approvedBy, hotelId, id),
   setWhatsappTakeover: (hotelId: string, phone: string, takeover: number) =>
     run("UPDATE WhatsAppLog SET humanTakeover = ? WHERE hotelId = ? AND phone = ?", takeover, hotelId, phone),
+
+  setHotelWaConfig: (id: string, enabled: number, holdMinutes: number, phoneNumberId: string | null) =>
+    run("UPDATE Hotel SET waAutomationEnabled = ?, waHoldMinutes = ?, waPhoneNumberId = ? WHERE id = ?", enabled, holdMinutes, phoneNumberId, id),
+  hotelByWaPhoneId: (phoneNumberId: string) =>
+    one<Hotel>("SELECT * FROM Hotel WHERE waPhoneNumberId = ?", phoneNumberId),
+
+  waHolds: (hotelId: string) =>
+    all<WhatsAppHold>("SELECT * FROM WhatsAppHold WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 50", hotelId),
+  waHoldById: (hotelId: string, id: string) =>
+    one<WhatsAppHold>("SELECT * FROM WhatsAppHold WHERE hotelId = ? AND id = ?", hotelId, id),
+  insertWaHold: (h: WhatsAppHold) => run(
+    "INSERT INTO WhatsAppHold (id,hotelId,phone,guestName,roomTypeId,roomId,checkIn,checkOut,guests,totalPaisa,depositAmountPaisa,status,expiresAt,reservationId,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    h.id, h.hotelId, h.phone, h.guestName, h.roomTypeId, h.roomId, h.checkIn, h.checkOut, h.guests, h.totalPaisa, h.depositAmountPaisa, h.status, h.expiresAt, h.reservationId ?? null, h.createdAt),
+  updateWaHoldStatus: (hotelId: string, id: string, status: string, reservationId?: string | null) =>
+    reservationId !== undefined
+      ? run("UPDATE WhatsAppHold SET status = ?, reservationId = ? WHERE hotelId = ? AND id = ?", status, reservationId, hotelId, id)
+      : run("UPDATE WhatsAppHold SET status = ? WHERE hotelId = ? AND id = ?", status, hotelId, id),
 
   insertTrialLead: (l: TrialLead) => run(
     "INSERT INTO TrialLead (id,name,hotelName,rooms,city,whatsapp,createdAt) VALUES (?,?,?,?,?,?,?)",

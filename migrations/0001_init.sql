@@ -23,6 +23,9 @@ CREATE TABLE IF NOT EXISTS Hotel (
   taxConfigJson TEXT,
   businessDate TEXT,
   nightAuditConfigJson TEXT,
+  waAutomationEnabled INTEGER DEFAULT 1,
+  waHoldMinutes INTEGER DEFAULT 120,
+  waPhoneNumberId TEXT,
   createdAt TEXT NOT NULL
 );
 
@@ -157,6 +160,9 @@ CREATE TABLE IF NOT EXISTS WhatsAppLog (
   direction TEXT DEFAULT 'outbound',
   status TEXT DEFAULT 'sent',
   humanTakeover INTEGER DEFAULT 0,
+  externalMessageId TEXT,
+  needsApproval INTEGER DEFAULT 0,
+  approvedBy TEXT,
   createdAt TEXT NOT NULL
 );
 
@@ -274,6 +280,24 @@ CREATE TABLE IF NOT EXISTS NightAudit (
   reportJson TEXT NOT NULL,
   createdAt TEXT NOT NULL,
   UNIQUE(hotelId, businessDate)
+);
+
+CREATE TABLE IF NOT EXISTS WhatsAppHold (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  phone TEXT NOT NULL,
+  guestName TEXT NOT NULL,
+  roomTypeId TEXT NOT NULL REFERENCES RoomType(id),
+  roomId TEXT NOT NULL REFERENCES Room(id),
+  checkIn TEXT NOT NULL,
+  checkOut TEXT NOT NULL,
+  guests INTEGER DEFAULT 2,
+  totalPaisa INTEGER NOT NULL,
+  depositAmountPaisa INTEGER DEFAULT 0,
+  status TEXT DEFAULT 'active',
+  expiresAt TEXT NOT NULL,
+  reservationId TEXT,
+  createdAt TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS HousekeepingStaff (
