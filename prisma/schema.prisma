@@ -1,0 +1,149 @@
+// Mehmaan PMS — production data model.
+// Local dev: SQLite (zero setup). Production: change provider to "postgresql",
+// set DATABASE_URL, run `prisma migrate deploy`. Money = integer paisa.
+// Every tenant table carries hotelId; all queries must scope by it.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Hotel {
+  id           String   @id @default(cuid())
+  slug         String   @unique
+  name         String
+  city         String
+  address      String
+  phone        String
+  whatsapp     String?
+  currency     String   @default("PKR")
+  checkInTime  String   @default("14:00")
+  checkOutTime String   @default("12:00")
+  createdAt    DateTime @default(now())
+
+  users        User[]
+  roomTypes    RoomType[]
+  rooms        Room[]
+  guests       Guest[]
+  reservations Reservation[]
+  auditLogs    AuditLog[]
+}
+
+model User {
+  id           String @id @default(cuid())
+  hotelId      String
+  hotel        Hotel  @relation(fields: [hotelId], references: [id])
+  name         String
+  email        String @unique
+  passwordHash String
+  role         String // OWNER | MANAGER | FRONT_DESK | HOUSEKEEPING | ACCOUNTANT | RESTAURANT
+
+  @@index([hotelId])
+}
+
+model RoomType {
+  id       String @id @default(cuid())
+  hotelId  String
+  hotel    Hotel  @relation(fields: [hotelId], references: [id])
+  name     String
+  baseRate Int // paisa per night
+  capacity Int    @default(2)
+  rooms    Room[]
+
+  @@index([hotelId])
+}
+
+model Room {
+  id           String        @id @default(cuid())
+  hotelId      String
+  hotel        Hotel         @relation(fields: [hotelId], references: [id])
+  roomTypeId   String
+  roomType     RoomType      @relation(fields: [roomTypeId], references: [id])
+  number       String
+  floor        String?
+  housekeeping String        @default("clean") // dirty | clean | inspected
+  maintenance  Boolean       @default(false)
+  reservations Reservation[]
+
+  @@unique([hotelId, number])
+  @@index([hotelId])
+}
+
+model Guest {
+  id           String        @id @default(cuid())
+  hotelId      String
+  hotel        Hotel         @relation(fields: [hotelId], references: [id])
+  name         String
+  phone        String
+  email        String?
+  idType       String? // CNIC | PASSPORT
+  idNumber     String? // encrypt at rest in production
+  reservations Reservation[]
+
+  @@index([hotelId, phone])
+}
+
+model Reservation {
+  id           String        @id @default(cuid())
+  hotelId      String
+  hotel        Hotel         @relation(fields: [hotelId], references: [id])
+  roomId       String
+  room         Room          @relation(fields: [roomId], references: [id])
+  guestId      String
+  guest        Guest         @relation(fields: [guestId], references: [id])
+  checkIn      String // YYYY-MM-DD (hotel-local date)
+  checkOut     String // YYYY-MM-DD, half-open: checkout day can be re-sold
+  guests       Int           @default(2)
+  status       String        @default("confirmed") // confirmed | checked_in | checked_out | cancelled | no_show
+  source       String
+  ratePerNight Int // paisa, snapshot at booking time
+  createdAt    DateTime      @default(now())
+  charges      FolioCharge[]
+  payments     Payment[]
+
+  @@index([hotelId, checkIn])
+  @@index([roomId, checkIn, checkOut])
+}
+
+model FolioCharge {
+  id            String      @id @default(cuid())
+  hotelId       String
+  reservationId String
+  reservation   Reservation @relation(fields: [reservationId], references: [id])
+  label         String
+  amount        Int // paisa
+  createdById   String?
+  createdAt     DateTime    @default(now())
+
+  @@index([hotelId, reservationId])
+}
+
+model Payment {
+  id            String      @id @default(cuid())
+  hotelId       String
+  reservationId String
+  reservation   Reservation @relation(fields: [reservationId], references: [id])
+  method        String // Cash | Card | JazzCash | Easypaisa | Bank transfer
+  amount        Int // paisa
+  reference     String?
+  createdById   String?
+  createdAt     DateTime    @default(now())
+
+  @@index([hotelId, reservationId])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  hotelId   String
+  hotel     Hotel    @relation(fields: [hotelId], references: [id])
+  actorId   String?
+  actorName String?
+  action    String
+  createdAt DateTime @default(now())
+
+  @@index([hotelId, createdAt])
+}

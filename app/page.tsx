@@ -1,0 +1,91 @@
+import Link from "next/link";
+import { requireSession } from "@/lib/auth";
+import { getHotelState } from "@/lib/data";
+import { kpis, money, ownerBriefing, todayISO } from "@/lib/core";
+import { PageHeader, ReservationTable } from "@/components/server";
+
+export const dynamic = "force-dynamic";
+
+export default async function DashboardPage() {
+  const session = await requireSession();
+  const { hotel, rooms, reservations } = await getHotelState(session.hotelId);
+  const t = todayISO();
+  const k = kpis(rooms, reservations, t);
+  const today = reservations.filter(
+    (r) => ["confirmed", "checked_in"].includes(r.status) && r.checkIn <= t && t <= r.checkOut
+  );
+  const cleanCount = rooms.filter((r) => !r.maintenance && r.housekeeping === "clean").length;
+  const inspectedCount = rooms.filter((r) => !r.maintenance && r.housekeeping === "inspected").length;
+  const maintCount = rooms.filter((r) => r.maintenance).length;
+
+  return (
+    <>
+      <PageHeader
+        title={hotel.name}
+        meta={`${hotel.city} · ${t} · ${session.role.replace("_", " ")}`}
+        action={
+          session.role !== "HOUSEKEEPING" ? (
+            <div style={{ display: "flex", gap: 8 }}>
+              <Link className="ghost" href="/calendar">Tape chart</Link>
+              <Link className="primary" href="/reservations">+ New booking</Link>
+            </div>
+          ) : undefined
+        }
+      />
+      <div className="grid kpis">
+        <div className="card kpi">
+          <small>Occupancy tonight</small>
+          <strong>{k.occupancyPct}%</strong>
+          <div className="bar" style={{ marginTop: 8 }}><i style={{ width: `${k.occupancyPct}%` }} /></div>
+          <span>{k.occupied} of {k.totalRooms} sellable rooms</span>
+        </div>
+        <div className="card kpi">
+          <small>Room revenue tonight</small>
+          <strong>{money(k.roomRevenue)}</strong>
+          <span>ADR {money(k.adr)} · RevPAR {money(k.revpar)}</span>
+        </div>
+        <div className="card kpi">
+          <small>Arrivals / departures</small>
+          <strong>{k.arrivals} / {k.departures}</strong>
+          <span>Expected today ({t})</span>
+        </div>
+        <div className="card kpi">
+          <small>Outstanding balances</small>
+          <strong style={{ color: k.outstanding > 0 ? "var(--red)" : "var(--green)" }}>{money(k.outstanding)}</strong>
+          <span>{k.dirty} room(s) dirty · {maintCount} maintenance</span>
+        </div>
+      </div>
+
+      <div className="grid two" style={{ marginTop: 16 }}>
+        <div className="card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <h2 style={{ margin: 0 }}>Today at the front desk</h2>
+            <Link className="mini" href="/reservations">View all →</Link>
+          </div>
+          <ReservationTable reservations={today} actions={session.role !== "HOUSEKEEPING"} />
+        </div>
+
+        <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
+          <div className="card">
+            <h2>Room readiness</h2>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+              <span className="badge">{inspectedCount} Inspected</span>
+              <span className="badge warn">{cleanCount} Clean</span>
+              <span className="badge bad">{k.dirty} Dirty</span>
+              {maintCount > 0 && <span className="badge grey">{maintCount} Maintenance</span>}
+            </div>
+            <Link className="mini" href="/rooms">Open housekeeping board →</Link>
+          </div>
+
+          <div className="card">
+            <h2>AI owner briefing</h2>
+            <pre>{ownerBriefing(hotel.name, rooms, reservations, t)}</pre>
+            <p className="hint" style={{ marginTop: 10 }}>
+              Generated from live PMS data. In production this is sent to the owner on WhatsApp every morning.
+            </p>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

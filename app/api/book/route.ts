@@ -1,0 +1,32 @@
+import { NextResponse } from "next/server";
+import { ensureSeed } from "@/lib/seed";
+import { createBooking } from "@/lib/data";
+import { nightsBetween } from "@/lib/core";
+
+// Public direct-booking endpoint (pilot hotel).
+// Production: resolve hotel by slug, add rate limiting + captcha + advance payment.
+export async function POST(req: Request) {
+  const hotel = ensureSeed();
+  const body = await req.json().catch(() => ({}));
+  try {
+    const { reservation, room, roomType } = createBooking(hotel.id, {
+      guestName: body.guestName, phone: body.phone,
+      checkIn: body.checkIn, checkOut: body.checkOut,
+      roomTypeId: body.roomTypeId, guests: body.guests,
+      source: "Direct website",
+      notes: body.notes,
+    }, "Direct booking page");
+    const nights = nightsBetween(reservation.checkIn, reservation.checkOut);
+    return NextResponse.json({
+      ok: true,
+      reservationId: reservation.id,
+      roomNumber: room.number,
+      roomTypeName: roomType.name,
+      totalPaisa: roomType.baseRate * nights,
+      nights,
+      message: "Booking request received! Your room is held pending WhatsApp confirmation.",
+    });
+  } catch (err) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : "Failed." }, { status: 400 });
+  }
+}
