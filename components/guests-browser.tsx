@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { money } from "@/lib/core";
+import { WhatsAppModal } from "./whatsapp-modal";
 
 export type GuestCrmRow = {
   id: string;
@@ -21,6 +22,7 @@ export function GuestsBrowser({ guests }: { guests: GuestCrmRow[] }) {
   const [filter, setFilter] = useState<"all" | "vip" | "repeat">("all");
   const [query, setQuery] = useState("");
   const [busyId, setBusyId] = useState("");
+  const [waGuestId, setWaGuestId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -102,20 +104,32 @@ export function GuestsBrowser({ guests }: { guests: GuestCrmRow[] }) {
                   <td><strong>{money(g.totalSpentPaisa)}</strong></td>
                   <td>{g.lastStay || <span className="hint">—</span>}</td>
                   <td>
-                    <button
-                      type="button"
-                      className={g.vip ? "mini" : "mini primary-mini"}
-                      disabled={busyId === g.id}
-                      onClick={() => toggleVip(g)}
-                    >
-                      {g.vip ? "Remove VIP" : "Mark VIP"}
-                    </button>
+                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className={g.vip ? "mini" : "mini primary-mini"}
+                        disabled={busyId === g.id}
+                        onClick={() => toggleVip(g)}
+                      >
+                        {g.vip ? "Remove VIP" : "Mark VIP"}
+                      </button>
+                      <button type="button" className="mini" onClick={() => setWaGuestId(g.id)}>
+                        WhatsApp
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      )}
+      {waGuestId && (
+        <WhatsAppModal
+          guestId={waGuestId}
+          defaultTemplate="review_request"
+          onClose={() => setWaGuestId(null)}
+        />
       )}
     </div>
   );

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FolioModal, type FolioReservation } from "./folio-modal";
+import { WhatsAppModal } from "./whatsapp-modal";
 
 async function postJson(url: string, body: unknown) {
   const res = await fetch(url, {
@@ -55,6 +56,7 @@ export function ReservationActions({
 }) {
   const router = useRouter();
   const [showFolio, setShowFolio] = useState(false);
+  const [showWa, setShowWa] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -85,11 +87,25 @@ export function ReservationActions({
         <button className="mini primary-mini" disabled={busy} onClick={() => act("checkout")}>Check out</button>
       )}
       <button className="mini" onClick={() => setShowFolio(true)}>Folio</button>
+      <button className="mini" onClick={() => setShowWa(true)}>WhatsApp</button>
       {reservation.status === "confirmed" && (
         <button className="mini danger" disabled={busy} onClick={() => act("cancel")}>Cancel</button>
       )}
       {err && <span className="hint" style={{ color: "var(--red)", marginLeft: 4 }}>{err}</span>}
       {showFolio && <FolioModal reservation={reservation} onClose={() => setShowFolio(false)} />}
+      {showWa && (
+        <WhatsAppModal
+          reservationId={reservation.id}
+          defaultTemplate={
+            reservation.status === "checked_in"
+              ? "welcome"
+              : reservation.status === "checked_out"
+              ? "checkout_bill"
+              : "confirmation"
+          }
+          onClose={() => setShowWa(false)}
+        />
+      )}
     </span>
   );
 }

@@ -15,6 +15,9 @@ CREATE TABLE IF NOT EXISTS Hotel (
   idRetentionDays INTEGER DEFAULT 90,
   registerFormat TEXT DEFAULT 'standard',
   registerLicenseNo TEXT,
+  breakfastTime TEXT,
+  paymentAccountDetails TEXT,
+  whatsappTemplates TEXT,
   createdAt TEXT NOT NULL
 );
 

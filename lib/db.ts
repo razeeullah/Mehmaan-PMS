@@ -11,7 +11,9 @@ export type Hotel = {
   checkInTime: string; checkOutTime: string;
   wifiSsid?: string | null; wifiPassword?: string | null;
   googleReviewUrl?: string | null; idRetentionDays?: number;
-  registerFormat?: string | null; registerLicenseNo?: string | null; createdAt: string;
+  registerFormat?: string | null; registerLicenseNo?: string | null;
+  breakfastTime?: string | null; paymentAccountDetails?: string | null;
+  whatsappTemplates?: string | null; createdAt: string;
 };
 export type User = { id: string; hotelId: string; name: string; email: string; passwordHash: string; role: string };
 export type RoomType = { id: string; hotelId: string; name: string; baseRate: number; capacity: number };
@@ -169,6 +171,9 @@ async function ensureD1Schema(d1: D1Database) {
     await ensureD1Col("Hotel", "idRetentionDays", "INTEGER DEFAULT 90");
     await ensureD1Col("Hotel", "registerFormat", "TEXT DEFAULT 'standard'");
     await ensureD1Col("Hotel", "registerLicenseNo", "TEXT");
+    await ensureD1Col("Hotel", "breakfastTime", "TEXT");
+    await ensureD1Col("Hotel", "paymentAccountDetails", "TEXT");
+    await ensureD1Col("Hotel", "whatsappTemplates", "TEXT");
     await ensureD1Col("Guest", "nationality", "TEXT DEFAULT 'Pakistani'");
     await ensureD1Col("Guest", "city", "TEXT");
     await ensureD1Col("Reservation", "idConsent", "INTEGER DEFAULT 0");
@@ -216,6 +221,9 @@ function getNodeDb(): NodeSqliteDb {
   ensureColumn("Hotel", "idRetentionDays", "INTEGER DEFAULT 90");
   ensureColumn("Hotel", "registerFormat", "TEXT DEFAULT 'standard'");
   ensureColumn("Hotel", "registerLicenseNo", "TEXT");
+  ensureColumn("Hotel", "breakfastTime", "TEXT");
+  ensureColumn("Hotel", "paymentAccountDetails", "TEXT");
+  ensureColumn("Hotel", "whatsappTemplates", "TEXT");
   ensureColumn("Guest", "vip", "INTEGER DEFAULT 0");
   ensureColumn("Guest", "notes", "TEXT");
   ensureColumn("Guest", "nationality", "TEXT DEFAULT 'Pakistani'");
@@ -288,6 +296,15 @@ export const repo = {
   updateRegisterConfig: (id: string, data: { name: string; address: string; registerLicenseNo: string | null; registerFormat: string }) =>
     run("UPDATE Hotel SET name = ?, address = ?, registerLicenseNo = ?, registerFormat = ? WHERE id = ?",
       data.name, data.address, data.registerLicenseNo, data.registerFormat, id),
+  updateWhatsappConfig: (id: string, data: {
+    whatsapp: string | null; wifiSsid: string | null; wifiPassword: string | null;
+    breakfastTime: string | null; googleReviewUrl: string | null;
+    paymentAccountDetails: string | null; whatsappTemplates: string | null;
+  }) =>
+    run(
+      "UPDATE Hotel SET whatsapp = ?, wifiSsid = ?, wifiPassword = ?, breakfastTime = ?, googleReviewUrl = ?, paymentAccountDetails = ?, whatsappTemplates = ? WHERE id = ?",
+      data.whatsapp, data.wifiSsid, data.wifiPassword, data.breakfastTime, data.googleReviewUrl, data.paymentAccountDetails, data.whatsappTemplates, id
+    ),
 
   userByEmail: (email: string) => one<User>("SELECT * FROM User WHERE email = ?", email),
   insertUser: (u: User) => run(

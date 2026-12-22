@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { folioTotals, money, nightsBetween } from "@/lib/core";
+import { WhatsAppModal } from "./whatsapp-modal";
 
 export type FolioReservation = {
   id: string;
@@ -50,6 +51,7 @@ export function FolioModal({
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [showShift, setShowShift] = useState(false);
+  const [showWa, setShowWa] = useState(false);
   const [shiftOptions, setShiftOptions] = useState<{ id: string; number: string; roomTypeName: string; housekeeping: string; diffTotal: number; remainingNights: number }[]>([]);
   const [targetRoomId, setTargetRoomId] = useState("");
   const [adjustRate, setAdjustRate] = useState(true);
@@ -156,14 +158,7 @@ export function FolioModal({
               <button className="mini" type="button" onClick={openShift}>Shift room</button>
             )}
             <button className="mini" type="button" onClick={() => window.print()}>Print receipt</button>
-            <a
-              className="mini"
-              href={`https://wa.me/${waNumber(reservation.guest.phone)}?text=${waText}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              WhatsApp
-            </a>
+            <button className="mini" type="button" onClick={() => setShowWa(true)}>Send on WhatsApp</button>
             <button className="mini" type="button" onClick={onClose}>Close</button>
           </div>
         </div>
@@ -330,6 +325,13 @@ export function FolioModal({
           )}
         </div>
       </div>
+      {showWa && (
+        <WhatsAppModal
+          reservationId={reservation.id}
+          defaultTemplate={balance > 0 ? "payment_reminder" : "checkout_bill"}
+          onClose={() => setShowWa(false)}
+        />
+      )}
     </div>
   );
 }
