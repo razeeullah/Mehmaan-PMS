@@ -20,6 +20,8 @@ export const siteConfig = {
   // TODO (Owner): Default Night Audit placeholders (per-hotel overrides stored in Hotel.nightAuditConfigJson)
   defaultNoShowFeePaisa: Number(process.env.DEFAULT_NOSHOW_FEE_PAISA || 0),
   defaultCashVarianceThresholdPaisa: Number(process.env.DEFAULT_CASH_VARIANCE_THRESHOLD_PAISA || 50000), // Rs 500
+  // TODO (Owner): Max POS void/discount without Manager/Owner approval (in paisa; 200000 = Rs 2,000)
+  posVoidDiscountLimitPaisa: Number(process.env.POS_VOID_DISCOUNT_LIMIT_PAISA || 200000),
 
   pricingTiers: [
     {

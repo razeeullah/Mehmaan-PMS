@@ -377,6 +377,99 @@ CREATE TABLE IF NOT EXISTS TaxInvoice (
   UNIQUE(hotelId, invoiceNumber)
 );
 
+CREATE TABLE IF NOT EXISTS MenuItem (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  category TEXT NOT NULL,
+  name TEXT NOT NULL,
+  pricePaisa INTEGER NOT NULL,
+  taxCategory TEXT DEFAULT 'food',
+  available INTEGER DEFAULT 1,
+  isSample INTEGER DEFAULT 0,
+  createdAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS PosOrder (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  orderNumber TEXT NOT NULL,
+  orderType TEXT NOT NULL,
+  tableOrRoom TEXT NOT NULL,
+  reservationId TEXT,
+  status TEXT DEFAULT 'new',
+  itemsJson TEXT NOT NULL,
+  subtotalPaisa INTEGER NOT NULL,
+  discountPaisa INTEGER DEFAULT 0,
+  taxPaisa INTEGER DEFAULT 0,
+  totalPaisa INTEGER NOT NULL,
+  paymentStatus TEXT DEFAULT 'unpaid',
+  paymentMethod TEXT,
+  voidReason TEXT,
+  createdById TEXT,
+  createdByName TEXT,
+  createdAt TEXT NOT NULL,
+  updatedAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS CorporateAccount (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  kind TEXT NOT NULL,
+  name TEXT NOT NULL,
+  contactName TEXT,
+  phone TEXT,
+  ntn TEXT,
+  paymentTerms TEXT DEFAULT 'Net 30',
+  creditLimitPaisa INTEGER DEFAULT 0,
+  commissionPct REAL DEFAULT 0,
+  active INTEGER DEFAULT 1,
+  createdAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS LedgerInvoice (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  accountId TEXT NOT NULL REFERENCES CorporateAccount(id),
+  reservationId TEXT,
+  invoiceNumber TEXT NOT NULL,
+  description TEXT NOT NULL,
+  amountPaisa INTEGER NOT NULL,
+  paidPaisa INTEGER DEFAULT 0,
+  dueDate TEXT NOT NULL,
+  status TEXT DEFAULT 'open',
+  overrideReason TEXT,
+  createdAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS LedgerPayment (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  accountId TEXT NOT NULL REFERENCES CorporateAccount(id),
+  ledgerInvoiceId TEXT NOT NULL REFERENCES LedgerInvoice(id),
+  method TEXT NOT NULL,
+  amountPaisa INTEGER NOT NULL,
+  reference TEXT,
+  createdById TEXT,
+  createdAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS AgentCommission (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  accountId TEXT NOT NULL REFERENCES CorporateAccount(id),
+  reservationId TEXT NOT NULL REFERENCES Reservation(id),
+  guestName TEXT NOT NULL,
+  checkIn TEXT NOT NULL,
+  checkOut TEXT NOT NULL,
+  bookingAmountPaisa INTEGER NOT NULL,
+  commissionPct REAL NOT NULL,
+  commissionPaisa INTEGER NOT NULL,
+  status TEXT DEFAULT 'payable',
+  paidMethod TEXT,
+  paidAt TEXT,
+  createdAt TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS HousekeepingStaff (
   id TEXT PRIMARY KEY,
   hotelId TEXT NOT NULL REFERENCES Hotel(id),

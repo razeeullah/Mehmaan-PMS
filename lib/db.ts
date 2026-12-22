@@ -127,6 +127,37 @@ export type TaxInvoice = {
   authorityInvoiceNo?: string | null; qrPayload?: string | null; authorityResponseJson?: string | null;
   voidReason?: string | null; issuedById?: string | null; issuedByName?: string | null; createdAt: string;
 };
+export type MenuItem = {
+  id: string; hotelId: string; category: string; name: string; pricePaisa: number;
+  taxCategory: string; available: number; isSample: number; createdAt: string;
+};
+export type PosOrder = {
+  id: string; hotelId: string; orderNumber: string; orderType: string; tableOrRoom: string;
+  reservationId?: string | null; status: string; itemsJson: string;
+  subtotalPaisa: number; discountPaisa: number; taxPaisa: number; totalPaisa: number;
+  paymentStatus: string; paymentMethod?: string | null; voidReason?: string | null;
+  createdById?: string | null; createdByName?: string | null; createdAt: string; updatedAt: string;
+};
+export type CorporateAccount = {
+  id: string; hotelId: string; kind: string; name: string; contactName?: string | null;
+  phone?: string | null; ntn?: string | null; paymentTerms: string;
+  creditLimitPaisa: number; commissionPct: number; active: number; createdAt: string;
+};
+export type LedgerInvoice = {
+  id: string; hotelId: string; accountId: string; reservationId?: string | null;
+  invoiceNumber: string; description: string; amountPaisa: number; paidPaisa: number;
+  dueDate: string; status: string; overrideReason?: string | null; createdAt: string;
+};
+export type LedgerPayment = {
+  id: string; hotelId: string; accountId: string; ledgerInvoiceId: string;
+  method: string; amountPaisa: number; reference?: string | null; createdById?: string | null; createdAt: string;
+};
+export type AgentCommission = {
+  id: string; hotelId: string; accountId: string; reservationId: string;
+  guestName: string; checkIn: string; checkOut: string; bookingAmountPaisa: number;
+  commissionPct: number; commissionPaisa: number; status: string;
+  paidMethod?: string | null; paidAt?: string | null; createdAt: string;
+};
 export type UserHotel = { userId: string; hotelId: string; role: string };
 export type TrialLead = {
   id: string; name: string; hotelName: string; rooms: string; city: string;
@@ -447,6 +478,87 @@ const SCHEMA_STATEMENTS = [
     issuedByName TEXT,
     createdAt TEXT NOT NULL,
     UNIQUE(hotelId, invoiceNumber))`,
+  `CREATE TABLE IF NOT EXISTS MenuItem (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    category TEXT NOT NULL,
+    name TEXT NOT NULL,
+    pricePaisa INTEGER NOT NULL,
+    taxCategory TEXT DEFAULT 'food',
+    available INTEGER DEFAULT 1,
+    isSample INTEGER DEFAULT 0,
+    createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS PosOrder (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    orderNumber TEXT NOT NULL,
+    orderType TEXT NOT NULL,
+    tableOrRoom TEXT NOT NULL,
+    reservationId TEXT,
+    status TEXT DEFAULT 'new',
+    itemsJson TEXT NOT NULL,
+    subtotalPaisa INTEGER NOT NULL,
+    discountPaisa INTEGER DEFAULT 0,
+    taxPaisa INTEGER DEFAULT 0,
+    totalPaisa INTEGER NOT NULL,
+    paymentStatus TEXT DEFAULT 'unpaid',
+    paymentMethod TEXT,
+    voidReason TEXT,
+    createdById TEXT,
+    createdByName TEXT,
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS CorporateAccount (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    kind TEXT NOT NULL,
+    name TEXT NOT NULL,
+    contactName TEXT,
+    phone TEXT,
+    ntn TEXT,
+    paymentTerms TEXT DEFAULT 'Net 30',
+    creditLimitPaisa INTEGER DEFAULT 0,
+    commissionPct REAL DEFAULT 0,
+    active INTEGER DEFAULT 1,
+    createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS LedgerInvoice (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    accountId TEXT NOT NULL REFERENCES CorporateAccount(id),
+    reservationId TEXT,
+    invoiceNumber TEXT NOT NULL,
+    description TEXT NOT NULL,
+    amountPaisa INTEGER NOT NULL,
+    paidPaisa INTEGER DEFAULT 0,
+    dueDate TEXT NOT NULL,
+    status TEXT DEFAULT 'open',
+    overrideReason TEXT,
+    createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS LedgerPayment (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    accountId TEXT NOT NULL REFERENCES CorporateAccount(id),
+    ledgerInvoiceId TEXT NOT NULL REFERENCES LedgerInvoice(id),
+    method TEXT NOT NULL,
+    amountPaisa INTEGER NOT NULL,
+    reference TEXT,
+    createdById TEXT,
+    createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS AgentCommission (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    accountId TEXT NOT NULL REFERENCES CorporateAccount(id),
+    reservationId TEXT NOT NULL REFERENCES Reservation(id),
+    guestName TEXT NOT NULL,
+    checkIn TEXT NOT NULL,
+    checkOut TEXT NOT NULL,
+    bookingAmountPaisa INTEGER NOT NULL,
+    commissionPct REAL NOT NULL,
+    commissionPaisa INTEGER NOT NULL,
+    status TEXT DEFAULT 'payable',
+    paidMethod TEXT,
+    paidAt TEXT,
+    createdAt TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn)`,
   `CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut)`,
   `CREATE INDEX IF NOT EXISTS idx_charge_hotel ON FolioCharge(hotelId, reservationId)`,
@@ -507,6 +619,12 @@ async function ensureD1Schema(d1: D1Database) {
     await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("DirectHold"))!).run();
     await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("AbandonedBooking"))!).run();
     await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("TaxInvoice"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("MenuItem"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("PosOrder"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("CorporateAccount"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("LedgerInvoice"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("LedgerPayment"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("AgentCommission"))!).run();
     await ensureD1Col("WhatsAppLog", "externalMessageId", "TEXT");
     await ensureD1Col("WhatsAppLog", "needsApproval", "INTEGER DEFAULT 0");
     await ensureD1Col("WhatsAppLog", "approvedBy", "TEXT");
@@ -873,6 +991,59 @@ export const repo = {
       "UPDATE TaxInvoice SET authorityStatus = ?, authorityInvoiceNo = ?, qrPayload = ?, authorityResponseJson = ? WHERE hotelId = ? AND id = ?",
       status, authorityInvoiceNo, qrPayload, responseJson, hotelId, id
     ),
+
+  menuItems: (hotelId: string) =>
+    all<MenuItem>("SELECT * FROM MenuItem WHERE hotelId = ? ORDER BY category, name", hotelId),
+  insertMenuItem: (m: MenuItem) => run(
+    "INSERT INTO MenuItem (id,hotelId,category,name,pricePaisa,taxCategory,available,isSample,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+    m.id, m.hotelId, m.category, m.name, m.pricePaisa, m.taxCategory, m.available, m.isSample, m.createdAt),
+  toggleMenuItem: (hotelId: string, id: string, available: number) =>
+    run("UPDATE MenuItem SET available = ? WHERE hotelId = ? AND id = ?", available, hotelId, id),
+
+  posOrders: (hotelId: string) =>
+    all<PosOrder>("SELECT * FROM PosOrder WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 150", hotelId),
+  posOrderById: (hotelId: string, id: string) =>
+    one<PosOrder>("SELECT * FROM PosOrder WHERE hotelId = ? AND id = ?", hotelId, id),
+  insertPosOrder: (o: PosOrder) => run(
+    "INSERT INTO PosOrder (id,hotelId,orderNumber,orderType,tableOrRoom,reservationId,status,itemsJson,subtotalPaisa,discountPaisa,taxPaisa,totalPaisa,paymentStatus,paymentMethod,voidReason,createdById,createdByName,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    o.id, o.hotelId, o.orderNumber, o.orderType, o.tableOrRoom, o.reservationId ?? null, o.status, o.itemsJson, o.subtotalPaisa, o.discountPaisa, o.taxPaisa, o.totalPaisa, o.paymentStatus, o.paymentMethod ?? null, o.voidReason ?? null, o.createdById ?? null, o.createdByName ?? null, o.createdAt, o.updatedAt),
+  updatePosOrder: (hotelId: string, id: string, fields: Partial<PosOrder>) =>
+    run(
+      "UPDATE PosOrder SET status = COALESCE(?, status), reservationId = COALESCE(?, reservationId), discountPaisa = COALESCE(?, discountPaisa), totalPaisa = COALESCE(?, totalPaisa), paymentStatus = COALESCE(?, paymentStatus), paymentMethod = COALESCE(?, paymentMethod), voidReason = COALESCE(?, voidReason), updatedAt = ? WHERE hotelId = ? AND id = ?",
+      fields.status ?? null, fields.reservationId ?? null, fields.discountPaisa ?? null, fields.totalPaisa ?? null, fields.paymentStatus ?? null, fields.paymentMethod ?? null, fields.voidReason ?? null, nowISO(), hotelId, id
+    ),
+
+  corporateAccounts: (hotelId: string) =>
+    all<CorporateAccount>("SELECT * FROM CorporateAccount WHERE hotelId = ? ORDER BY kind, name", hotelId),
+  corporateAccountById: (hotelId: string, id: string) =>
+    one<CorporateAccount>("SELECT * FROM CorporateAccount WHERE hotelId = ? AND id = ?", hotelId, id),
+  insertCorporateAccount: (a: CorporateAccount) => run(
+    "INSERT INTO CorporateAccount (id,hotelId,kind,name,contactName,phone,ntn,paymentTerms,creditLimitPaisa,commissionPct,active,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+    a.id, a.hotelId, a.kind, a.name, a.contactName ?? null, a.phone ?? null, a.ntn ?? null, a.paymentTerms, a.creditLimitPaisa, a.commissionPct, a.active, a.createdAt),
+
+  ledgerInvoices: (hotelId: string) =>
+    all<LedgerInvoice>("SELECT * FROM LedgerInvoice WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 200", hotelId),
+  ledgerInvoiceById: (hotelId: string, id: string) =>
+    one<LedgerInvoice>("SELECT * FROM LedgerInvoice WHERE hotelId = ? AND id = ?", hotelId, id),
+  insertLedgerInvoice: (i: LedgerInvoice) => run(
+    "INSERT INTO LedgerInvoice (id,hotelId,accountId,reservationId,invoiceNumber,description,amountPaisa,paidPaisa,dueDate,status,overrideReason,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+    i.id, i.hotelId, i.accountId, i.reservationId ?? null, i.invoiceNumber, i.description, i.amountPaisa, i.paidPaisa, i.dueDate, i.status, i.overrideReason ?? null, i.createdAt),
+  updateLedgerInvoicePaid: (hotelId: string, id: string, paidPaisa: number, status: string) =>
+    run("UPDATE LedgerInvoice SET paidPaisa = ?, status = ? WHERE hotelId = ? AND id = ?", paidPaisa, status, hotelId, id),
+
+  ledgerPayments: (hotelId: string) =>
+    all<LedgerPayment>("SELECT * FROM LedgerPayment WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 200", hotelId),
+  insertLedgerPayment: (p: LedgerPayment) => run(
+    "INSERT INTO LedgerPayment (id,hotelId,accountId,ledgerInvoiceId,method,amountPaisa,reference,createdById,createdAt) VALUES (?,?,?,?,?,?,?,?,?)",
+    p.id, p.hotelId, p.accountId, p.ledgerInvoiceId, p.method, p.amountPaisa, p.reference ?? null, p.createdById ?? null, p.createdAt),
+
+  agentCommissions: (hotelId: string) =>
+    all<AgentCommission>("SELECT * FROM AgentCommission WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 200", hotelId),
+  insertAgentCommission: (c: AgentCommission) => run(
+    "INSERT INTO AgentCommission (id,hotelId,accountId,reservationId,guestName,checkIn,checkOut,bookingAmountPaisa,commissionPct,commissionPaisa,status,paidMethod,paidAt,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    c.id, c.hotelId, c.accountId, c.reservationId, c.guestName, c.checkIn, c.checkOut, c.bookingAmountPaisa, c.commissionPct, c.commissionPaisa, c.status, c.paidMethod ?? null, c.paidAt ?? null, c.createdAt),
+  markAgentCommissionPaid: (hotelId: string, id: string, paidMethod: string) =>
+    run("UPDATE AgentCommission SET status = 'paid', paidMethod = ?, paidAt = ? WHERE hotelId = ? AND id = ?", paidMethod, nowISO(), hotelId, id),
 
   insertTrialLead: (l: TrialLead) => run(
     "INSERT INTO TrialLead (id,name,hotelName,rooms,city,whatsapp,createdAt) VALUES (?,?,?,?,?,?,?)",

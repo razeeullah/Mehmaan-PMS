@@ -7,13 +7,17 @@ type NavItem = { href: string; label: string };
 
 export function SidebarNav({ role }: { role: string }) {
   const pathname = usePathname();
-  const items: NavItem[] = [
+  const items: NavItem[] = role === "RESTAURANT"
+    ? [{ href: "/pos", label: "Restaurant POS" }]
+    : [
     { href: "/", label: "Dashboard" },
     { href: "/calendar", label: "Tape Chart" },
     { href: "/reservations", label: "Reservations" },
     { href: "/rooms", label: "Rooms & Housekeeping" },
     { href: "/housekeeping", label: "Housekeeping Mobile" },
     ...(role !== "HOUSEKEEPING" ? [
+      { href: "/pos", label: "Restaurant POS" },
+      { href: "/ledger", label: "BTC Ledger & Agents" },
       { href: "/guests", label: "Guests & VIPs" },
       { href: "/register", label: "Guest Register" },
       { href: "/ota", label: "OTA Inbox" },
