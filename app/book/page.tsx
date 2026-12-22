@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { cookies } from "next/headers";
 import { repo } from "@/lib/db";
 import { ensureSeed } from "@/lib/seed";
 import { addDays, money, todayISO } from "@/lib/core";
@@ -10,6 +12,12 @@ export default async function BookPage() {
   const roomTypes = await repo.roomTypes(hotel.id);
   const t = todayISO();
 
+  let lastStay: { id: string; name: string; phone: string } | null = null;
+  try {
+    const raw = (await cookies()).get("mehmaan_last_stay")?.value;
+    if (raw) lastStay = JSON.parse(raw);
+  } catch {}
+
   return (
     <div style={{ maxWidth: 1060, margin: "0 auto", padding: "28px 20px" }}>
       <header>
@@ -17,6 +25,11 @@ export default async function BookPage() {
           <h1>{hotel.name.replace(" (pilot)", "")}</h1>
           <p>{hotel.city} · {hotel.address} · Direct booking — best rate guaranteed, zero OTA commission</p>
         </div>
+        {lastStay && (
+          <Link className="mini primary-mini" href={`/stay/${lastStay.id}`}>
+            View your booking ({lastStay.name}) →
+          </Link>
+        )}
       </header>
 
       <div className="grid two">
@@ -28,6 +41,8 @@ export default async function BookPage() {
             roomTypes={roomTypes}
             today={t}
             tomorrow={addDays(t, 1)}
+            defaultName={lastStay?.name || ""}
+            defaultPhone={lastStay?.phone || ""}
           />
         </div>
 

@@ -35,12 +35,16 @@ export function DirectBookWidget({
   roomTypes,
   today,
   tomorrow,
+  defaultName = "",
+  defaultPhone = "",
 }: {
   hotelName: string;
   hotelWhatsapp: string;
   roomTypes: RoomTypeItem[];
   today: string;
   tomorrow: string;
+  defaultName?: string;
+  defaultPhone?: string;
 }) {
   const [checkIn, setCheckIn] = useState(today);
   const [checkOut, setCheckOut] = useState(tomorrow);
@@ -200,8 +204,8 @@ export function DirectBookWidget({
       </div>
 
       <div className="row">
-        <label>Full name<input name="guestName" required placeholder="e.g. Ayesha Khan" /></label>
-        <label>Phone / WhatsApp<input name="phone" required placeholder="03xx-xxxxxxx" /></label>
+        <label>Full name<input name="guestName" required defaultValue={defaultName} placeholder="e.g. Ayesha Khan" /></label>
+        <label>Phone / WhatsApp<input name="phone" required defaultValue={defaultPhone} placeholder="03xx-xxxxxxx" /></label>
       </div>
 
       <div className="row">

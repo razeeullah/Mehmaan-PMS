@@ -2,11 +2,17 @@ import { repo, newId, nowISO, transaction, type Hotel } from "./db";
 import { hashPassword } from "./auth";
 import { addDays, todayISO, toPaisa, nightsBetween } from "./core";
 
+let cachedHotel: Hotel | null = null;
+
 // Seeds the pilot hotel (Grand Montis, real published rates; demo guests/rooms)
 // plus demo staff logins. Runs once; safe to call on every request.
 export async function ensureSeed(): Promise<Hotel> {
+  if (cachedHotel) return cachedHotel;
   const existing = await repo.hotelBySlug("grand-montis");
-  if (existing) return existing;
+  if (existing) {
+    cachedHotel = existing;
+    return existing;
+  }
 
   return transaction(async () => {
     const hotel: Hotel = {
@@ -92,6 +98,7 @@ export async function ensureSeed(): Promise<Hotel> {
     }
 
     await repo.insertAudit(hotel.id, null, "System", "Pilot workspace seeded");
+    cachedHotel = hotel;
     return hotel;
   });
 }

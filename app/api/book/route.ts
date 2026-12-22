@@ -17,7 +17,7 @@ export async function POST(req: Request) {
       notes: body.notes,
     }, "Direct booking page");
     const nights = nightsBetween(reservation.checkIn, reservation.checkOut);
-    return NextResponse.json({
+    const res = NextResponse.json({
       ok: true,
       reservationId: reservation.id,
       roomNumber: room.number,
@@ -26,6 +26,22 @@ export async function POST(req: Request) {
       nights,
       message: "Booking request received! Your room is held pending WhatsApp confirmation.",
     });
+    res.cookies.set(
+      "mehmaan_last_stay",
+      JSON.stringify({
+        id: reservation.id,
+        name: body.guestName,
+        phone: body.phone,
+      }),
+      {
+        httpOnly: false,
+        sameSite: "lax",
+        path: "/",
+        secure: process.env.NODE_ENV === "production",
+        maxAge: 60 * 60 * 24 * 7,
+      }
+    );
+    return res;
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : "Failed." }, { status: 400 });
   }

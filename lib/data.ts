@@ -25,13 +25,25 @@ export async function getHotelState(hotelId: string) {
   }));
   const roomById = new Map(rooms.map((r) => [r.id, r]));
   const guestById = new Map(guests.map((g) => [g.id, g]));
+  const chargesByRes = new Map<string, typeof charges>();
+  for (const c of charges) {
+    const list = chargesByRes.get(c.reservationId);
+    if (list) list.push(c);
+    else chargesByRes.set(c.reservationId, [c]);
+  }
+  const paymentsByRes = new Map<string, typeof payments>();
+  for (const p of payments) {
+    const list = paymentsByRes.get(p.reservationId);
+    if (list) list.push(p);
+    else paymentsByRes.set(p.reservationId, [p]);
+  }
 
   const reservations = rawReservations.map((r) => ({
     ...r,
     guest: guestById.get(r.guestId)!,
     room: roomById.get(r.roomId)!,
-    charges: charges.filter((c) => c.reservationId === r.id),
-    payments: payments.filter((p) => p.reservationId === r.id),
+    charges: chargesByRes.get(r.id) ?? [],
+    payments: paymentsByRes.get(r.id) ?? [],
   }));
   const audit = rawAudit.map((a) => ({
     ...a,

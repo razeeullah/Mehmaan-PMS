@@ -2,6 +2,7 @@ import "./globals.css";
 import { getSession } from "@/lib/auth";
 import { LogoutButton } from "@/components/client";
 import { SidebarNav } from "@/components/nav";
+import { CookieBanner } from "@/components/cookie-banner";
 
 export const metadata = {
   title: "Mehmaan PMS — Hotel Management for Pakistani Hotels",
@@ -12,7 +13,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const session = await getSession();
   if (!session) {
     return (
-      <html lang="en"><body>{children}</body></html>
+      <html lang="en"><body>{children}<CookieBanner /></body></html>
     );
   }
   return (
@@ -36,6 +37,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </aside>
           <main>{children}</main>
         </div>
+        <CookieBanner />
       </body>
     </html>
   );

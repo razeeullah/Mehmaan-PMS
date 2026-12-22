@@ -24,5 +24,8 @@ export async function GET(req: Request) {
     return { roomTypeId: rt.id, available: freeCount };
   });
 
-  return NextResponse.json({ availability });
+  return NextResponse.json(
+    { availability },
+    { headers: { "Cache-Control": "public, max-age=5, stale-while-revalidate=15" } }
+  );
 }

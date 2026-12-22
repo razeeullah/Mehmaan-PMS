@@ -99,3 +99,8 @@ CREATE TABLE IF NOT EXISTS AuditLog (
 
 CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn);
 CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut);
+CREATE INDEX IF NOT EXISTS idx_charge_hotel ON FolioCharge(hotelId, reservationId);
+CREATE INDEX IF NOT EXISTS idx_payment_hotel ON Payment(hotelId, reservationId);
+CREATE INDEX IF NOT EXISTS idx_audit_hotel ON AuditLog(hotelId, createdAt);
+CREATE INDEX IF NOT EXISTS idx_guest_hotel ON Guest(hotelId);
+CREATE INDEX IF NOT EXISTS idx_room_hotel ON Room(hotelId);

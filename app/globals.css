@@ -118,6 +118,10 @@ a{color:inherit;text-decoration:none}
   header{align-items:flex-start;flex-direction:column}
   .search-input{max-width:100%}
 }
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+.skeleton{background:#e7ece7;animation:pulse 1.3s ease-in-out infinite}
+.cookie-banner{position:fixed;bottom:16px;right:16px;left:16px;max-width:520px;margin-left:auto;background:var(--ink);color:#f6f7f3;padding:16px 18px;border-radius:16px;box-shadow:0 16px 40px rgba(0,0,0,.24);display:grid;gap:10px;z-index:120;font-size:13.5px;line-height:1.45}
+.cookie-banner .actions{justify-content:flex-end}
 @media print{
   .sidebar,.no-print,header button,.tabs,.toolbar{display:none!important}
   .shell{display:block}
