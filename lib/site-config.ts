@@ -51,6 +51,6 @@ export const siteConfig = {
     setupFee: "Rs 0 setup fee",
     billing: "Monthly billing, cancel anytime",
     gracePeriod: "30-day read-only grace period if a renewal is delayed — never locked out mid-stay",
-    dataExport: "Full CSV data export anytime — your guest & billing records belong to you",
+    dataExport: "Full CSV/ZIP data export + documented Open API (/api/v1) anytime — your guest & billing records belong to you",
   },
 };

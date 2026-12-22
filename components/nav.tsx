@@ -30,6 +30,7 @@ export function SidebarNav({ role }: { role: string }) {
     ...(["OWNER", "MANAGER"].includes(role) ? [
       { href: "/data", label: "Import & Export" },
       { href: "/direct-settings", label: "Direct Booking Setup" },
+      { href: "/integrations", label: "API & Integrations" },
       { href: "/owner", label: "Multi-Property" },
     ] : []),
     ...(["OWNER", "MANAGER", "ACCOUNTANT"].includes(role) ? [

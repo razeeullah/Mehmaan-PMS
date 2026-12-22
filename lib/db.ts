@@ -158,6 +158,20 @@ export type AgentCommission = {
   commissionPct: number; commissionPaisa: number; status: string;
   paidMethod?: string | null; paidAt?: string | null; createdAt: string;
 };
+export type ApiKey = {
+  id: string; hotelId: string; name: string; keyPrefix: string; keyHash: string;
+  scopesJson: string; ipAllowlistJson?: string | null; rateLimitPerMin: number;
+  revoked: number; lastUsedAt?: string | null; createdById?: string | null; createdAt: string;
+};
+export type WebhookSubscription = {
+  id: string; hotelId: string; url: string; secret: string; eventsJson: string;
+  active: number; createdAt: string;
+};
+export type WebhookDelivery = {
+  id: string; hotelId: string; subscriptionId: string; event: string;
+  payloadJson: string; status: string; attempts: number;
+  responseStatus?: number | null; errorMessage?: string | null; createdAt: string;
+};
 export type UserHotel = { userId: string; hotelId: string; role: string };
 export type TrialLead = {
   id: string; name: string; hotelName: string; rooms: string; city: string;
@@ -559,6 +573,38 @@ const SCHEMA_STATEMENTS = [
     paidMethod TEXT,
     paidAt TEXT,
     createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS ApiKey (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    name TEXT NOT NULL,
+    keyPrefix TEXT NOT NULL,
+    keyHash TEXT UNIQUE NOT NULL,
+    scopesJson TEXT NOT NULL,
+    ipAllowlistJson TEXT,
+    rateLimitPerMin INTEGER DEFAULT 60,
+    revoked INTEGER DEFAULT 0,
+    lastUsedAt TEXT,
+    createdById TEXT,
+    createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS WebhookSubscription (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    url TEXT NOT NULL,
+    secret TEXT NOT NULL,
+    eventsJson TEXT NOT NULL,
+    active INTEGER DEFAULT 1,
+    createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS WebhookDelivery (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    subscriptionId TEXT NOT NULL REFERENCES WebhookSubscription(id),
+    event TEXT NOT NULL,
+    payloadJson TEXT NOT NULL,
+    status TEXT NOT NULL,
+    attempts INTEGER DEFAULT 1,
+    responseStatus INTEGER,
+    errorMessage TEXT,
+    createdAt TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn)`,
   `CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut)`,
   `CREATE INDEX IF NOT EXISTS idx_charge_hotel ON FolioCharge(hotelId, reservationId)`,
@@ -625,6 +671,9 @@ async function ensureD1Schema(d1: D1Database) {
     await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("LedgerInvoice"))!).run();
     await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("LedgerPayment"))!).run();
     await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("AgentCommission"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("ApiKey"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("WebhookSubscription"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("WebhookDelivery"))!).run();
     await ensureD1Col("WhatsAppLog", "externalMessageId", "TEXT");
     await ensureD1Col("WhatsAppLog", "needsApproval", "INTEGER DEFAULT 0");
     await ensureD1Col("WhatsAppLog", "approvedBy", "TEXT");
@@ -1044,6 +1093,32 @@ export const repo = {
     c.id, c.hotelId, c.accountId, c.reservationId, c.guestName, c.checkIn, c.checkOut, c.bookingAmountPaisa, c.commissionPct, c.commissionPaisa, c.status, c.paidMethod ?? null, c.paidAt ?? null, c.createdAt),
   markAgentCommissionPaid: (hotelId: string, id: string, paidMethod: string) =>
     run("UPDATE AgentCommission SET status = 'paid', paidMethod = ?, paidAt = ? WHERE hotelId = ? AND id = ?", paidMethod, nowISO(), hotelId, id),
+
+  apiKeys: (hotelId: string) =>
+    all<ApiKey>("SELECT * FROM ApiKey WHERE hotelId = ? ORDER BY createdAt DESC", hotelId),
+  apiKeyByHash: (keyHash: string) =>
+    one<ApiKey>("SELECT * FROM ApiKey WHERE keyHash = ?", keyHash),
+  insertApiKey: (k: ApiKey) => run(
+    "INSERT INTO ApiKey (id,hotelId,name,keyPrefix,keyHash,scopesJson,ipAllowlistJson,rateLimitPerMin,revoked,lastUsedAt,createdById,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+    k.id, k.hotelId, k.name, k.keyPrefix, k.keyHash, k.scopesJson, k.ipAllowlistJson ?? null, k.rateLimitPerMin, k.revoked, k.lastUsedAt ?? null, k.createdById ?? null, k.createdAt),
+  revokeApiKey: (hotelId: string, id: string) =>
+    run("UPDATE ApiKey SET revoked = 1 WHERE hotelId = ? AND id = ?", hotelId, id),
+  touchApiKey: (id: string) =>
+    run("UPDATE ApiKey SET lastUsedAt = ? WHERE id = ?", nowISO(), id),
+
+  webhookSubscriptions: (hotelId: string) =>
+    all<WebhookSubscription>("SELECT * FROM WebhookSubscription WHERE hotelId = ? ORDER BY createdAt DESC", hotelId),
+  insertWebhookSubscription: (w: WebhookSubscription) => run(
+    "INSERT INTO WebhookSubscription (id,hotelId,url,secret,eventsJson,active,createdAt) VALUES (?,?,?,?,?,?,?)",
+    w.id, w.hotelId, w.url, w.secret, w.eventsJson, w.active, w.createdAt),
+  deleteWebhookSubscription: (hotelId: string, id: string) =>
+    run("UPDATE WebhookSubscription SET active = 0 WHERE hotelId = ? AND id = ?", hotelId, id),
+
+  webhookDeliveries: (hotelId: string) =>
+    all<WebhookDelivery>("SELECT * FROM WebhookDelivery WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 100", hotelId),
+  insertWebhookDelivery: (d: WebhookDelivery) => run(
+    "INSERT INTO WebhookDelivery (id,hotelId,subscriptionId,event,payloadJson,status,attempts,responseStatus,errorMessage,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?)",
+    d.id, d.hotelId, d.subscriptionId, d.event, d.payloadJson, d.status, d.attempts, d.responseStatus ?? null, d.errorMessage ?? null, d.createdAt),
 
   insertTrialLead: (l: TrialLead) => run(
     "INSERT INTO TrialLead (id,name,hotelName,rooms,city,whatsapp,createdAt) VALUES (?,?,?,?,?,?,?)",

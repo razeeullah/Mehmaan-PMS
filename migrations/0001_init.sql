@@ -470,6 +470,44 @@ CREATE TABLE IF NOT EXISTS AgentCommission (
   createdAt TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS ApiKey (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  name TEXT NOT NULL,
+  keyPrefix TEXT NOT NULL,
+  keyHash TEXT UNIQUE NOT NULL,
+  scopesJson TEXT NOT NULL,
+  ipAllowlistJson TEXT,
+  rateLimitPerMin INTEGER DEFAULT 60,
+  revoked INTEGER DEFAULT 0,
+  lastUsedAt TEXT,
+  createdById TEXT,
+  createdAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS WebhookSubscription (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  url TEXT NOT NULL,
+  secret TEXT NOT NULL,
+  eventsJson TEXT NOT NULL,
+  active INTEGER DEFAULT 1,
+  createdAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS WebhookDelivery (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  subscriptionId TEXT NOT NULL REFERENCES WebhookSubscription(id),
+  event TEXT NOT NULL,
+  payloadJson TEXT NOT NULL,
+  status TEXT NOT NULL,
+  attempts INTEGER DEFAULT 1,
+  responseStatus INTEGER,
+  errorMessage TEXT,
+  createdAt TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS HousekeepingStaff (
   id TEXT PRIMARY KEY,
   hotelId TEXT NOT NULL REFERENCES Hotel(id),
