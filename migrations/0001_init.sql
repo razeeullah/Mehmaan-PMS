@@ -347,6 +347,36 @@ CREATE TABLE IF NOT EXISTS AbandonedBooking (
   createdAt TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS TaxInvoice (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  reservationId TEXT NOT NULL REFERENCES Reservation(id),
+  invoiceNumber TEXT NOT NULL,
+  kind TEXT DEFAULT 'invoice',
+  linkedInvoiceId TEXT,
+  guestName TEXT NOT NULL,
+  buyerNtn TEXT,
+  paymentMethod TEXT NOT NULL,
+  paymentClass TEXT NOT NULL,
+  subtotalPaisa INTEGER NOT NULL,
+  roomTaxPaisa INTEGER DEFAULT 0,
+  foodTaxPaisa INTEGER DEFAULT 0,
+  servicesTaxPaisa INTEGER DEFAULT 0,
+  bedTaxPaisa INTEGER DEFAULT 0,
+  totalTaxPaisa INTEGER DEFAULT 0,
+  totalPaisa INTEGER NOT NULL,
+  authority TEXT DEFAULT 'none',
+  authorityStatus TEXT DEFAULT 'draft',
+  authorityInvoiceNo TEXT,
+  qrPayload TEXT,
+  authorityResponseJson TEXT,
+  voidReason TEXT,
+  issuedById TEXT,
+  issuedByName TEXT,
+  createdAt TEXT NOT NULL,
+  UNIQUE(hotelId, invoiceNumber)
+);
+
 CREATE TABLE IF NOT EXISTS HousekeepingStaff (
   id TEXT PRIMARY KEY,
   hotelId TEXT NOT NULL REFERENCES Hotel(id),

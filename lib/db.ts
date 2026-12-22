@@ -118,6 +118,15 @@ export type AbandonedBooking = {
   checkIn: string; checkOut: string; roomTypeId?: string | null;
   consent: number; status: string; createdAt: string;
 };
+export type TaxInvoice = {
+  id: string; hotelId: string; reservationId: string; invoiceNumber: string;
+  kind: string; linkedInvoiceId?: string | null; guestName: string; buyerNtn?: string | null;
+  paymentMethod: string; paymentClass: string; subtotalPaisa: number;
+  roomTaxPaisa: number; foodTaxPaisa: number; servicesTaxPaisa: number; bedTaxPaisa: number;
+  totalTaxPaisa: number; totalPaisa: number; authority: string; authorityStatus: string;
+  authorityInvoiceNo?: string | null; qrPayload?: string | null; authorityResponseJson?: string | null;
+  voidReason?: string | null; issuedById?: string | null; issuedByName?: string | null; createdAt: string;
+};
 export type UserHotel = { userId: string; hotelId: string; role: string };
 export type TrialLead = {
   id: string; name: string; hotelName: string; rooms: string; city: string;
@@ -410,6 +419,34 @@ const SCHEMA_STATEMENTS = [
     consent INTEGER DEFAULT 0,
     status TEXT DEFAULT 'abandoned',
     createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS TaxInvoice (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    reservationId TEXT NOT NULL REFERENCES Reservation(id),
+    invoiceNumber TEXT NOT NULL,
+    kind TEXT DEFAULT 'invoice',
+    linkedInvoiceId TEXT,
+    guestName TEXT NOT NULL,
+    buyerNtn TEXT,
+    paymentMethod TEXT NOT NULL,
+    paymentClass TEXT NOT NULL,
+    subtotalPaisa INTEGER NOT NULL,
+    roomTaxPaisa INTEGER DEFAULT 0,
+    foodTaxPaisa INTEGER DEFAULT 0,
+    servicesTaxPaisa INTEGER DEFAULT 0,
+    bedTaxPaisa INTEGER DEFAULT 0,
+    totalTaxPaisa INTEGER DEFAULT 0,
+    totalPaisa INTEGER NOT NULL,
+    authority TEXT DEFAULT 'none',
+    authorityStatus TEXT DEFAULT 'draft',
+    authorityInvoiceNo TEXT,
+    qrPayload TEXT,
+    authorityResponseJson TEXT,
+    voidReason TEXT,
+    issuedById TEXT,
+    issuedByName TEXT,
+    createdAt TEXT NOT NULL,
+    UNIQUE(hotelId, invoiceNumber))`,
   `CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn)`,
   `CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut)`,
   `CREATE INDEX IF NOT EXISTS idx_charge_hotel ON FolioCharge(hotelId, reservationId)`,
@@ -469,6 +506,7 @@ async function ensureD1Schema(d1: D1Database) {
     await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("PromoCode"))!).run();
     await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("DirectHold"))!).run();
     await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("AbandonedBooking"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("TaxInvoice"))!).run();
     await ensureD1Col("WhatsAppLog", "externalMessageId", "TEXT");
     await ensureD1Col("WhatsAppLog", "needsApproval", "INTEGER DEFAULT 0");
     await ensureD1Col("WhatsAppLog", "approvedBy", "TEXT");
@@ -822,6 +860,19 @@ export const repo = {
     a.id, a.hotelId, a.guestName ?? null, a.phone, a.checkIn, a.checkOut, a.roomTypeId ?? null, a.consent, a.status, a.createdAt),
   updateAbandonedStatus: (hotelId: string, id: string, status: string) =>
     run("UPDATE AbandonedBooking SET status = ? WHERE hotelId = ? AND id = ?", status, hotelId, id),
+
+  taxInvoices: (hotelId: string) =>
+    all<TaxInvoice>("SELECT * FROM TaxInvoice WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 200", hotelId),
+  taxInvoiceById: (hotelId: string, id: string) =>
+    one<TaxInvoice>("SELECT * FROM TaxInvoice WHERE hotelId = ? AND id = ?", hotelId, id),
+  insertTaxInvoice: (t: TaxInvoice) => run(
+    "INSERT INTO TaxInvoice (id,hotelId,reservationId,invoiceNumber,kind,linkedInvoiceId,guestName,buyerNtn,paymentMethod,paymentClass,subtotalPaisa,roomTaxPaisa,foodTaxPaisa,servicesTaxPaisa,bedTaxPaisa,totalTaxPaisa,totalPaisa,authority,authorityStatus,authorityInvoiceNo,qrPayload,authorityResponseJson,voidReason,issuedById,issuedByName,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    t.id, t.hotelId, t.reservationId, t.invoiceNumber, t.kind, t.linkedInvoiceId ?? null, t.guestName, t.buyerNtn ?? null, t.paymentMethod, t.paymentClass, t.subtotalPaisa, t.roomTaxPaisa, t.foodTaxPaisa, t.servicesTaxPaisa, t.bedTaxPaisa, t.totalTaxPaisa, t.totalPaisa, t.authority, t.authorityStatus, t.authorityInvoiceNo ?? null, t.qrPayload ?? null, t.authorityResponseJson ?? null, t.voidReason ?? null, t.issuedById ?? null, t.issuedByName ?? null, t.createdAt),
+  updateTaxInvoiceAuthority: (hotelId: string, id: string, status: string, authorityInvoiceNo: string | null, qrPayload: string | null, responseJson: string) =>
+    run(
+      "UPDATE TaxInvoice SET authorityStatus = ?, authorityInvoiceNo = ?, qrPayload = ?, authorityResponseJson = ? WHERE hotelId = ? AND id = ?",
+      status, authorityInvoiceNo, qrPayload, responseJson, hotelId, id
+    ),
 
   insertTrialLead: (l: TrialLead) => run(
     "INSERT INTO TrialLead (id,name,hotelName,rooms,city,whatsapp,createdAt) VALUES (?,?,?,?,?,?,?)",
