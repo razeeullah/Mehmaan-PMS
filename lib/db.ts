@@ -13,10 +13,14 @@ export type Hotel = {
   googleReviewUrl?: string | null; idRetentionDays?: number;
   registerFormat?: string | null; registerLicenseNo?: string | null;
   breakfastTime?: string | null; paymentAccountDetails?: string | null;
-  whatsappTemplates?: string | null; createdAt: string;
+  whatsappTemplates?: string | null; otaInboundToken?: string | null;
+  otaCommissionsJson?: string | null; createdAt: string;
 };
 export type User = { id: string; hotelId: string; name: string; email: string; passwordHash: string; role: string };
-export type RoomType = { id: string; hotelId: string; name: string; baseRate: number; capacity: number };
+export type RoomType = {
+  id: string; hotelId: string; name: string; baseRate: number; capacity: number;
+  otaAllotment?: number | null; icalToken?: string | null; icalImportUrl?: string | null;
+};
 export type Room = {
   id: string; hotelId: string; roomTypeId: string; number: string; floor: string | null;
   housekeeping: string; maintenance: number;
@@ -32,7 +36,8 @@ export type Reservation = {
   source: string; ratePerNight: number; notes?: string | null;
   idConsent?: number; vehicleNumber?: string | null;
   checkInAt?: string | null; checkOutAt?: string | null;
-  idOverrideReason?: string | null; createdAt: string;
+  idOverrideReason?: string | null; otaBookingId?: string | null;
+  commissionPaisa?: number; createdAt: string;
 };
 export type FolioCharge = { id: string; hotelId: string; reservationId: string; label: string; amount: number; createdAt?: string };
 export type Payment = { id: string; hotelId: string; reservationId: string; method: string; amount: number; createdAt?: string };
@@ -59,6 +64,21 @@ export type ImportBatch = {
   id: string; hotelId: string; actorName: string; kind: string; fileName: string;
   importedCount: number; skippedCount: number; failedCount: number;
   createdIdsJson: string; status: string; createdAt: string;
+};
+export type OtaRoomMapping = {
+  id: string; hotelId: string; channel: string; otaRoomName: string; roomTypeId: string;
+};
+export type OtaDraft = {
+  id: string; hotelId: string; source: string; otaBookingId: string | null;
+  action: string; status: string; guestName: string; phone: string;
+  checkIn: string; checkOut: string; otaRoomName: string; roomTypeId: string | null;
+  guests: number; totalPaisa: number; commissionPaisa: number;
+  rawText: string; parseError: string | null; linkedReservationId: string | null;
+  createdAt: string;
+};
+export type IcalBlock = {
+  id: string; hotelId: string; roomTypeId: string; uid: string;
+  checkIn: string; checkOut: string; summary: string; createdAt: string;
 };
 
 type D1Prepared = {
@@ -144,6 +164,42 @@ const SCHEMA_STATEMENTS = [
     createdIdsJson TEXT NOT NULL,
     status TEXT DEFAULT 'completed',
     createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS OtaRoomMapping (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    channel TEXT NOT NULL,
+    otaRoomName TEXT NOT NULL,
+    roomTypeId TEXT NOT NULL REFERENCES RoomType(id),
+    UNIQUE(hotelId, channel, otaRoomName))`,
+  `CREATE TABLE IF NOT EXISTS OtaDraft (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    source TEXT NOT NULL,
+    otaBookingId TEXT,
+    action TEXT NOT NULL,
+    status TEXT DEFAULT 'pending',
+    guestName TEXT NOT NULL,
+    phone TEXT NOT NULL,
+    checkIn TEXT NOT NULL,
+    checkOut TEXT NOT NULL,
+    otaRoomName TEXT NOT NULL,
+    roomTypeId TEXT,
+    guests INTEGER DEFAULT 2,
+    totalPaisa INTEGER DEFAULT 0,
+    commissionPaisa INTEGER DEFAULT 0,
+    rawText TEXT NOT NULL,
+    parseError TEXT,
+    linkedReservationId TEXT,
+    createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS IcalBlock (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    roomTypeId TEXT NOT NULL REFERENCES RoomType(id),
+    uid TEXT NOT NULL,
+    checkIn TEXT NOT NULL,
+    checkOut TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    createdAt TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn)`,
   `CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut)`,
   `CREATE INDEX IF NOT EXISTS idx_charge_hotel ON FolioCharge(hotelId, reservationId)`,
@@ -191,6 +247,11 @@ async function ensureD1Schema(d1: D1Database) {
     await ensureD1Col("Hotel", "breakfastTime", "TEXT");
     await ensureD1Col("Hotel", "paymentAccountDetails", "TEXT");
     await ensureD1Col("Hotel", "whatsappTemplates", "TEXT");
+    await ensureD1Col("Hotel", "otaInboundToken", "TEXT");
+    await ensureD1Col("Hotel", "otaCommissionsJson", "TEXT");
+    await ensureD1Col("RoomType", "otaAllotment", "INTEGER");
+    await ensureD1Col("RoomType", "icalToken", "TEXT");
+    await ensureD1Col("RoomType", "icalImportUrl", "TEXT");
     await ensureD1Col("Guest", "nationality", "TEXT DEFAULT 'Pakistani'");
     await ensureD1Col("Guest", "city", "TEXT");
     await ensureD1Col("Reservation", "idConsent", "INTEGER DEFAULT 0");
@@ -198,6 +259,8 @@ async function ensureD1Schema(d1: D1Database) {
     await ensureD1Col("Reservation", "checkInAt", "TEXT");
     await ensureD1Col("Reservation", "checkOutAt", "TEXT");
     await ensureD1Col("Reservation", "idOverrideReason", "TEXT");
+    await ensureD1Col("Reservation", "otaBookingId", "TEXT");
+    await ensureD1Col("Reservation", "commissionPaisa", "INTEGER DEFAULT 0");
   }
   d1SchemaReady = true;
 }
@@ -241,6 +304,11 @@ function getNodeDb(): NodeSqliteDb {
   ensureColumn("Hotel", "breakfastTime", "TEXT");
   ensureColumn("Hotel", "paymentAccountDetails", "TEXT");
   ensureColumn("Hotel", "whatsappTemplates", "TEXT");
+  ensureColumn("Hotel", "otaInboundToken", "TEXT");
+  ensureColumn("Hotel", "otaCommissionsJson", "TEXT");
+  ensureColumn("RoomType", "otaAllotment", "INTEGER");
+  ensureColumn("RoomType", "icalToken", "TEXT");
+  ensureColumn("RoomType", "icalImportUrl", "TEXT");
   ensureColumn("Guest", "vip", "INTEGER DEFAULT 0");
   ensureColumn("Guest", "notes", "TEXT");
   ensureColumn("Guest", "nationality", "TEXT DEFAULT 'Pakistani'");
@@ -251,6 +319,8 @@ function getNodeDb(): NodeSqliteDb {
   ensureColumn("Reservation", "checkInAt", "TEXT");
   ensureColumn("Reservation", "checkOutAt", "TEXT");
   ensureColumn("Reservation", "idOverrideReason", "TEXT");
+  ensureColumn("Reservation", "otaBookingId", "TEXT");
+  ensureColumn("Reservation", "commissionPaisa", "INTEGER DEFAULT 0");
 
   if (process.env.NODE_ENV !== "production") globalForDb.pmsNodeDb = db;
   return db;
@@ -381,8 +451,8 @@ export const repo = {
   reservationPublicById: (id: string) =>
     one<Reservation>("SELECT * FROM Reservation WHERE id = ?", id),
   insertReservation: (r: Reservation) => run(
-    "INSERT INTO Reservation (id,hotelId,roomId,guestId,checkIn,checkOut,guests,status,source,ratePerNight,notes,idConsent,vehicleNumber,checkInAt,checkOutAt,idOverrideReason,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-    r.id, r.hotelId, r.roomId, r.guestId, r.checkIn, r.checkOut, r.guests, r.status, r.source, r.ratePerNight, r.notes ?? null, r.idConsent ?? 0, r.vehicleNumber ?? null, r.checkInAt ?? null, r.checkOutAt ?? null, r.idOverrideReason ?? null, r.createdAt),
+    "INSERT INTO Reservation (id,hotelId,roomId,guestId,checkIn,checkOut,guests,status,source,ratePerNight,notes,idConsent,vehicleNumber,checkInAt,checkOutAt,idOverrideReason,otaBookingId,commissionPaisa,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    r.id, r.hotelId, r.roomId, r.guestId, r.checkIn, r.checkOut, r.guests, r.status, r.source, r.ratePerNight, r.notes ?? null, r.idConsent ?? 0, r.vehicleNumber ?? null, r.checkInAt ?? null, r.checkOutAt ?? null, r.idOverrideReason ?? null, r.otaBookingId ?? null, r.commissionPaisa ?? 0, r.createdAt),
   setReservationCheckTimes: (id: string, field: "checkInAt" | "checkOutAt", value: string) =>
     run(`UPDATE Reservation SET ${field} = ? WHERE id = ?`, value, id),
   setReservationStatus: (id: string, status: string) =>
@@ -446,4 +516,42 @@ export const repo = {
     run("UPDATE ImportBatch SET status = 'undone' WHERE hotelId = ? AND id = ?", hotelId, id),
   deleteById: (table: "Payment" | "FolioCharge" | "Reservation" | "Guest" | "Room" | "RoomType", hotelId: string, id: string) =>
     run(`DELETE FROM ${table} WHERE hotelId = ? AND id = ?`, hotelId, id),
+
+  hotelByOtaToken: (token: string) =>
+    one<Hotel>("SELECT * FROM Hotel WHERE otaInboundToken = ?", token),
+  setHotelOtaConfig: (id: string, otaInboundToken: string, otaCommissionsJson: string) =>
+    run("UPDATE Hotel SET otaInboundToken = ?, otaCommissionsJson = ? WHERE id = ?", otaInboundToken, otaCommissionsJson, id),
+  setRoomTypeOta: (hotelId: string, id: string, otaAllotment: number | null, icalToken: string | null, icalImportUrl: string | null) =>
+    run("UPDATE RoomType SET otaAllotment = ?, icalToken = ?, icalImportUrl = ? WHERE hotelId = ? AND id = ?",
+      otaAllotment, icalToken, icalImportUrl, hotelId, id),
+
+  otaMappings: (hotelId: string) =>
+    all<OtaRoomMapping>("SELECT * FROM OtaRoomMapping WHERE hotelId = ? ORDER BY channel, otaRoomName", hotelId),
+  upsertOtaMapping: (m: OtaRoomMapping) => run(
+    "INSERT INTO OtaRoomMapping (id,hotelId,channel,otaRoomName,roomTypeId) VALUES (?,?,?,?,?) ON CONFLICT(hotelId,channel,otaRoomName) DO UPDATE SET roomTypeId = excluded.roomTypeId",
+    m.id, m.hotelId, m.channel, m.otaRoomName, m.roomTypeId),
+
+  otaDrafts: (hotelId: string) =>
+    all<OtaDraft>("SELECT * FROM OtaDraft WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 100", hotelId),
+  otaDraftById: (hotelId: string, id: string) =>
+    one<OtaDraft>("SELECT * FROM OtaDraft WHERE hotelId = ? AND id = ?", hotelId, id),
+  insertOtaDraft: (d: OtaDraft) => run(
+    "INSERT INTO OtaDraft (id,hotelId,source,otaBookingId,action,status,guestName,phone,checkIn,checkOut,otaRoomName,roomTypeId,guests,totalPaisa,commissionPaisa,rawText,parseError,linkedReservationId,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    d.id, d.hotelId, d.source, d.otaBookingId, d.action, d.status, d.guestName, d.phone, d.checkIn, d.checkOut, d.otaRoomName, d.roomTypeId, d.guests, d.totalPaisa, d.commissionPaisa, d.rawText, d.parseError, d.linkedReservationId, d.createdAt),
+  updateOtaDraftStatus: (hotelId: string, id: string, status: string, linkedReservationId?: string | null) =>
+    linkedReservationId !== undefined
+      ? run("UPDATE OtaDraft SET status = ?, linkedReservationId = ? WHERE hotelId = ? AND id = ?", status, linkedReservationId, hotelId, id)
+      : run("UPDATE OtaDraft SET status = ? WHERE hotelId = ? AND id = ?", status, hotelId, id),
+
+  icalBlocks: (hotelId: string) =>
+    all<IcalBlock>("SELECT * FROM IcalBlock WHERE hotelId = ? ORDER BY checkIn ASC", hotelId),
+  replaceIcalBlocksForRoomType: async (hotelId: string, roomTypeId: string, blocks: IcalBlock[]) => {
+    await run("DELETE FROM IcalBlock WHERE hotelId = ? AND roomTypeId = ?", hotelId, roomTypeId);
+    for (const b of blocks) {
+      await run(
+        "INSERT INTO IcalBlock (id,hotelId,roomTypeId,uid,checkIn,checkOut,summary,createdAt) VALUES (?,?,?,?,?,?,?,?)",
+        b.id, b.hotelId, b.roomTypeId, b.uid, b.checkIn, b.checkOut, b.summary, b.createdAt
+      );
+    }
+  },
 };

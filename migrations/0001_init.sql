@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS Hotel (
   breakfastTime TEXT,
   paymentAccountDetails TEXT,
   whatsappTemplates TEXT,
+  otaInboundToken TEXT,
+  otaCommissionsJson TEXT,
   createdAt TEXT NOT NULL
 );
 
@@ -35,7 +37,10 @@ CREATE TABLE IF NOT EXISTS RoomType (
   hotelId TEXT NOT NULL REFERENCES Hotel(id),
   name TEXT NOT NULL,
   baseRate INTEGER NOT NULL,
-  capacity INTEGER DEFAULT 2
+  capacity INTEGER DEFAULT 2,
+  otaAllotment INTEGER,
+  icalToken TEXT,
+  icalImportUrl TEXT
 );
 
 CREATE TABLE IF NOT EXISTS Room (
@@ -80,6 +85,8 @@ CREATE TABLE IF NOT EXISTS Reservation (
   checkInAt TEXT,
   checkOutAt TEXT,
   idOverrideReason TEXT,
+  otaBookingId TEXT,
+  commissionPaisa INTEGER DEFAULT 0,
   createdAt TEXT NOT NULL
 );
 
@@ -168,6 +175,48 @@ CREATE TABLE IF NOT EXISTS ImportBatch (
   failedCount INTEGER DEFAULT 0,
   createdIdsJson TEXT NOT NULL,
   status TEXT DEFAULT 'completed',
+  createdAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS OtaRoomMapping (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  channel TEXT NOT NULL,
+  otaRoomName TEXT NOT NULL,
+  roomTypeId TEXT NOT NULL REFERENCES RoomType(id),
+  UNIQUE(hotelId, channel, otaRoomName)
+);
+
+CREATE TABLE IF NOT EXISTS OtaDraft (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  source TEXT NOT NULL,
+  otaBookingId TEXT,
+  action TEXT NOT NULL,
+  status TEXT DEFAULT 'pending',
+  guestName TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  checkIn TEXT NOT NULL,
+  checkOut TEXT NOT NULL,
+  otaRoomName TEXT NOT NULL,
+  roomTypeId TEXT,
+  guests INTEGER DEFAULT 2,
+  totalPaisa INTEGER DEFAULT 0,
+  commissionPaisa INTEGER DEFAULT 0,
+  rawText TEXT NOT NULL,
+  parseError TEXT,
+  linkedReservationId TEXT,
+  createdAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS IcalBlock (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  roomTypeId TEXT NOT NULL REFERENCES RoomType(id),
+  uid TEXT NOT NULL,
+  checkIn TEXT NOT NULL,
+  checkOut TEXT NOT NULL,
+  summary TEXT NOT NULL,
   createdAt TEXT NOT NULL
 );
 

@@ -26,6 +26,7 @@ export default async function ReportsPage({
 
   const bySource: Record<string, number> = {};
   const byMethod: Record<string, number> = {};
+  const commissionByChannel: Record<string, { gross: number; commission: number }> = {};
   let monthlyRevenue = 0;
   let totalCollected = 0;
   let roomNightsSold = 0;
@@ -35,6 +36,12 @@ export default async function ReportsPage({
     monthlyRevenue += charges;
     roomNightsSold += Math.max(1, nightsBetween(r.checkIn, r.checkOut));
     bySource[r.source] = (bySource[r.source] || 0) + charges;
+    if ((r.commissionPaisa || 0) > 0 || ["Booking.com", "Agoda", "OTA"].includes(r.source)) {
+      const cur = commissionByChannel[r.source] || { gross: 0, commission: 0 };
+      cur.gross += charges;
+      cur.commission += r.commissionPaisa || 0;
+      commissionByChannel[r.source] = cur;
+    }
     r.payments.forEach((p) => {
       byMethod[p.method] = (byMethod[p.method] || 0) + p.amount;
       totalCollected += p.amount;
@@ -87,6 +94,24 @@ export default async function ReportsPage({
           <div className="kpi"><small>Monthly Occupancy</small><strong>{monthlyOccPct}%</strong><span>{roomNightsSold} room-nights sold</span></div>
           <div className="kpi"><small>Monthly ADR</small><strong>{money(monthlyAdr)}</strong><span>Avg daily rate</span></div>
           <div className="kpi"><small>Monthly RevPAR</small><strong>{money(monthlyRevpar)}</strong><span>Tonight occ: {k.occupancyPct}%</span></div>
+          {Object.keys(commissionByChannel).length > 0 && (
+            <div style={{ marginTop: 14, borderTop: "1px solid var(--line)", paddingTop: 10 }}>
+              <h3>OTA Commission Payable ({month})</h3>
+              <table>
+                <thead><tr><th>Channel</th><th>Gross</th><th>Commission</th><th>Net</th></tr></thead>
+                <tbody>
+                  {Object.entries(commissionByChannel).map(([ch, val]) => (
+                    <tr key={ch}>
+                      <td>{ch}</td>
+                      <td>{money(val.gross)}</td>
+                      <td style={{ color: "var(--red)" }}>{money(val.commission)}</td>
+                      <td><strong>{money(val.gross - val.commission)}</strong></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
 
@@ -125,6 +150,24 @@ export default async function ReportsPage({
                 <div className="bar"><i style={{ width: `${Math.round((value / maxSource) * 100)}%` }} /></div>
               </div>
             ))
+          )}
+          {Object.keys(commissionByChannel).length > 0 && (
+            <div style={{ marginTop: 14, borderTop: "1px solid var(--line)", paddingTop: 10 }}>
+              <h3>OTA Commission Payable ({month})</h3>
+              <table>
+                <thead><tr><th>Channel</th><th>Gross</th><th>Commission</th><th>Net</th></tr></thead>
+                <tbody>
+                  {Object.entries(commissionByChannel).map(([ch, val]) => (
+                    <tr key={ch}>
+                      <td>{ch}</td>
+                      <td>{money(val.gross)}</td>
+                      <td style={{ color: "var(--red)" }}>{money(val.commission)}</td>
+                      <td><strong>{money(val.gross - val.commission)}</strong></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </div>
@@ -169,6 +212,24 @@ export default async function ReportsPage({
                   Discount granted: <strong>{d.guest}</strong> (Room {d.room}) — {money(d.amount)} ({d.label})
                 </div>
               ))}
+            </div>
+          )}
+          {Object.keys(commissionByChannel).length > 0 && (
+            <div style={{ marginTop: 14, borderTop: "1px solid var(--line)", paddingTop: 10 }}>
+              <h3>OTA Commission Payable ({month})</h3>
+              <table>
+                <thead><tr><th>Channel</th><th>Gross</th><th>Commission</th><th>Net</th></tr></thead>
+                <tbody>
+                  {Object.entries(commissionByChannel).map(([ch, val]) => (
+                    <tr key={ch}>
+                      <td>{ch}</td>
+                      <td>{money(val.gross)}</td>
+                      <td style={{ color: "var(--red)" }}>{money(val.commission)}</td>
+                      <td><strong>{money(val.gross - val.commission)}</strong></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </div>

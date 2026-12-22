@@ -15,6 +15,7 @@ export function SidebarNav({ role }: { role: string }) {
     ...(role !== "HOUSEKEEPING" ? [
       { href: "/guests", label: "Guests & VIPs" },
       { href: "/register", label: "Guest Register" },
+      { href: "/ota", label: "OTA Inbox" },
       { href: "/whatsapp", label: "WhatsApp & Templates" },
       { href: "/ai", label: "AI Assistant" },
       { href: "/reports", label: "Reports & Register" },

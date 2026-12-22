@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { getSession } from "@/lib/auth";
 import { getHotelState } from "@/lib/data";
+import { repo } from "@/lib/db";
 import { kpis, money, ownerBriefing, todayISO } from "@/lib/core";
+import { computeOverbookingAlerts } from "@/lib/ota-alerts";
 import { PageHeader, ReservationTable } from "@/components/server";
 import { QuickCheckInButton } from "@/components/quick-checkin-modal";
 import { LandingPage } from "@/components/landing-page";
@@ -11,9 +13,15 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
   const session = await getSession();
   if (!session) return <LandingPage />;
-  const { hotel, rooms, reservations, tasks } = await getHotelState(session.hotelId);
+  const { hotel, roomTypes, rooms, reservations, tasks } = await getHotelState(session.hotelId);
+  const [otaDrafts, icalBlocks] = session.role !== "HOUSEKEEPING"
+    ? await Promise.all([repo.otaDrafts(session.hotelId), repo.icalBlocks(session.hotelId)])
+    : [[], []];
   const t = todayISO();
   const k = kpis(rooms, reservations, t);
+  const overbookingAlerts = session.role !== "HOUSEKEEPING"
+    ? computeOverbookingAlerts(rooms, roomTypes, reservations, otaDrafts, icalBlocks, t, 14)
+    : [];
   const today = reservations.filter(
     (r) => ["confirmed", "checked_in"].includes(r.status) && r.checkIn <= t && t <= r.checkOut
   );
@@ -36,6 +44,12 @@ export default async function DashboardPage() {
           ) : undefined
         }
       />
+      {overbookingAlerts.length > 0 && (
+        <div className="error" style={{ marginBottom: 16 }}>
+          <strong>Overbooking / Allotment Alert:</strong> {overbookingAlerts[0].roomTypeName} on {overbookingAlerts[0].date} ({overbookingAlerts[0].reason}).{" "}
+          <Link href="/ota" style={{ textDecoration: "underline", fontWeight: 700 }}>Review in OTA Inbox →</Link>
+        </div>
+      )}
       <div className="grid kpis">
         <div className="card kpi">
           <small>Occupancy tonight</small>
