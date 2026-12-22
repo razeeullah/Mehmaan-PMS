@@ -87,6 +87,8 @@ export type NewBooking = {
   idType?: string; idNumber?: string; idConsent?: boolean;
   nationality?: string; city?: string; vehicleNumber?: string;
   idOverrideReason?: string; autoCheckIn?: boolean;
+  existingGuestId?: string; idImageData?: string;
+  advanceAmountRs?: number; advanceMethod?: string;
 };
 
 export async function createBooking(hotelId: string, input: NewBooking, actorName: string) {
@@ -117,18 +119,35 @@ export async function createBooking(hotelId: string, input: NewBooking, actorNam
     if (!free) throw new Error("No room of this type available for those dates.");
 
     const encryptedId = input.idNumber ? encryptIdNumber(input.idNumber) : null;
-    const guest = {
-      id: newId(),
-      hotelId,
-      name: input.guestName.trim(),
-      phone: input.phone.trim(),
-      email: null,
-      idType: input.idType || (encryptedId ? "CNIC" : null),
-      idNumber: encryptedId,
-      nationality: input.nationality?.trim() || "Pakistani",
-      city: input.city?.trim() || null,
-    };
-    await repo.insertGuest(guest);
+    const validImage = input.idImageData && input.idImageData.startsWith("data:image/") && input.idImageData.length <= 500_000
+      ? input.idImageData
+      : null;
+
+    let guest = input.existingGuestId ? await repo.guestById(input.existingGuestId) : undefined;
+    if (guest && guest.hotelId !== hotelId) guest = undefined;
+
+    if (guest) {
+      if (encryptedId || input.idType) {
+        await repo.updateGuestDetails(guest.id, guest.email, input.idType || guest.idType || "CNIC", encryptedId || guest.idNumber || null);
+      }
+      if (validImage) {
+        await repo.setGuestIdImage(hotelId, guest.id, validImage);
+      }
+    } else {
+      guest = {
+        id: newId(),
+        hotelId,
+        name: input.guestName.trim(),
+        phone: input.phone.trim(),
+        email: null,
+        idType: input.idType || (encryptedId ? "CNIC" : null),
+        idNumber: encryptedId,
+        nationality: input.nationality?.trim() || "Pakistani",
+        city: input.city?.trim() || null,
+        idImageData: validImage,
+      };
+      await repo.insertGuest(guest);
+    }
     const nights = nightsBetween(input.checkIn, input.checkOut);
     const rate = input.ratePerNight && input.ratePerNight > 0 ? input.ratePerNight : roomType.baseRate;
     const status = input.autoCheckIn ? "checked_in" : "confirmed";
@@ -150,6 +169,17 @@ export async function createBooking(hotelId: string, input: NewBooking, actorNam
       id: newId(), hotelId, reservationId: reservation.id,
       label: `Room ${nights} night(s)`, amount: rate * nights,
     });
+    const advPaisa = input.advanceAmountRs && input.advanceAmountRs > 0 ? Math.round(input.advanceAmountRs * 100) : 0;
+    if (advPaisa > 0) {
+      await repo.insertPayment({
+        id: newId(),
+        hotelId,
+        reservationId: reservation.id,
+        method: input.advanceMethod || "Cash",
+        amount: advPaisa,
+        reference: "Check-in advance",
+      });
+    }
     await repo.insertAudit(
       hotelId, null, actorName,
       `${input.autoCheckIn ? "30s Digital Check-in" : "Booking created"}: ${guest.name}, Room ${free.number}, ${input.checkIn} → ${input.checkOut}${input.idOverrideReason ? ` (ID override: ${input.idOverrideReason.trim()})` : ""}`

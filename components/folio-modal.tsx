@@ -256,6 +256,7 @@ export function FolioModal({
             )}
           </div>
           <div className="no-print" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <a className="mini" href={`/api/reservations/${reservation.id}/reg-card`} target="_blank" rel="noreferrer">Reg Card</a>
             <a className="mini" href={`/stay/${reservation.id}`} target="_blank" rel="noreferrer">Guest portal</a>
             <button className="mini" type="button" onClick={() => window.print()}>Print receipt</button>
             <button className="mini" type="button" onClick={() => setShowWa(true)}>Send on WhatsApp</button>

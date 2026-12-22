@@ -65,6 +65,9 @@ CREATE TABLE IF NOT EXISTS Guest (
   nationality TEXT DEFAULT 'Pakistani',
   city TEXT,
   vip INTEGER DEFAULT 0,
+  blacklisted INTEGER DEFAULT 0,
+  preferences TEXT,
+  idImageData TEXT,
   notes TEXT
 );
 

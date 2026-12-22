@@ -28,7 +28,8 @@ export type Room = {
 export type Guest = {
   id: string; hotelId: string; name: string; phone: string; email: string | null;
   idType?: string | null; idNumber?: string | null; nationality?: string | null;
-  city?: string | null; vip?: number; notes?: string | null;
+  city?: string | null; vip?: number; blacklisted?: number; preferences?: string | null;
+  idImageData?: string | null; notes?: string | null;
 };
 export type Reservation = {
   id: string; hotelId: string; roomId: string; guestId: string;
@@ -254,6 +255,9 @@ async function ensureD1Schema(d1: D1Database) {
     await ensureD1Col("RoomType", "icalImportUrl", "TEXT");
     await ensureD1Col("Guest", "nationality", "TEXT DEFAULT 'Pakistani'");
     await ensureD1Col("Guest", "city", "TEXT");
+    await ensureD1Col("Guest", "blacklisted", "INTEGER DEFAULT 0");
+    await ensureD1Col("Guest", "preferences", "TEXT");
+    await ensureD1Col("Guest", "idImageData", "TEXT");
     await ensureD1Col("Reservation", "idConsent", "INTEGER DEFAULT 0");
     await ensureD1Col("Reservation", "vehicleNumber", "TEXT");
     await ensureD1Col("Reservation", "checkInAt", "TEXT");
@@ -313,6 +317,9 @@ function getNodeDb(): NodeSqliteDb {
   ensureColumn("Guest", "notes", "TEXT");
   ensureColumn("Guest", "nationality", "TEXT DEFAULT 'Pakistani'");
   ensureColumn("Guest", "city", "TEXT");
+  ensureColumn("Guest", "blacklisted", "INTEGER DEFAULT 0");
+  ensureColumn("Guest", "preferences", "TEXT");
+  ensureColumn("Guest", "idImageData", "TEXT");
   ensureColumn("Reservation", "notes", "TEXT");
   ensureColumn("Reservation", "idConsent", "INTEGER DEFAULT 0");
   ensureColumn("Reservation", "vehicleNumber", "TEXT");
@@ -432,15 +439,17 @@ export const repo = {
     all<Guest>("SELECT * FROM Guest WHERE hotelId = ? ORDER BY name ASC", hotelId),
   guestById: (id: string) => one<Guest>("SELECT * FROM Guest WHERE id = ?", id),
   insertGuest: (g: Guest) => run(
-    "INSERT INTO Guest (id,hotelId,name,phone,email,idType,idNumber,nationality,city) VALUES (?,?,?,?,?,?,?,?,?)",
-    g.id, g.hotelId, g.name, g.phone, g.email, g.idType ?? null, g.idNumber ?? null, g.nationality ?? "Pakistani", g.city ?? null),
+    "INSERT INTO Guest (id,hotelId,name,phone,email,idType,idNumber,nationality,city,blacklisted,preferences,idImageData) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+    g.id, g.hotelId, g.name, g.phone, g.email, g.idType ?? null, g.idNumber ?? null, g.nationality ?? "Pakistani", g.city ?? null, g.blacklisted ?? 0, g.preferences ?? null, g.idImageData ?? null),
+  setGuestIdImage: (hotelId: string, id: string, idImageData: string | null) =>
+    run("UPDATE Guest SET idImageData = ? WHERE hotelId = ? AND id = ?", idImageData, hotelId, id),
   setGuestVip: (hotelId: string, id: string, vip: number) =>
     run("UPDATE Guest SET vip = ? WHERE hotelId = ? AND id = ?", vip, hotelId, id),
   updateGuestDetails: (id: string, email: string | null, idType: string | null, idNumber: string | null) =>
     run("UPDATE Guest SET email = ?, idType = ?, idNumber = ? WHERE id = ?", email, idType, idNumber, id),
   purgeExpiredGuestIds: (hotelId: string, cutoffIso: string) =>
     run(
-      "UPDATE Guest SET idNumber = NULL WHERE hotelId = ? AND idNumber IS NOT NULL AND id IN (SELECT guestId FROM Reservation WHERE hotelId = ? AND checkOut < ? AND status IN ('checked_out','cancelled'))",
+      "UPDATE Guest SET idNumber = NULL, idImageData = NULL WHERE hotelId = ? AND (idNumber IS NOT NULL OR idImageData IS NOT NULL) AND id IN (SELECT guestId FROM Reservation WHERE hotelId = ? AND checkOut < ? AND status IN ('checked_out','cancelled'))",
       hotelId, hotelId, cutoffIso
     ),
 

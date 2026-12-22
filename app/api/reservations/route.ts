@@ -31,6 +31,10 @@ export async function POST(req: Request) {
       city: body.city || undefined,
       vehicleNumber: body.vehicleNumber || undefined,
       idOverrideReason: body.idOverrideReason || undefined,
+      existingGuestId: body.existingGuestId || undefined,
+      idImageData: body.idImageData || undefined,
+      advanceAmountRs: Number(body.advanceAmountRs) || undefined,
+      advanceMethod: body.advanceMethod || undefined,
       autoCheckIn,
     }, session.name);
 

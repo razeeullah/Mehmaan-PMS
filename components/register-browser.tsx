@@ -144,9 +144,23 @@ export function RegisterBrowser({
               Export PDF (Print)
             </a>
             {canEditConfig && (
-              <button type="button" className="mini" onClick={() => setShowConfig(!showConfig)}>
-                Header settings
-              </button>
+              <>
+                <button type="button" className="mini" onClick={() => setShowConfig(!showConfig)}>
+                  Header settings
+                </button>
+                <button
+                  type="button"
+                  className="mini danger"
+                  onClick={async () => {
+                    const res = await fetch("/api/guests/retention", { method: "POST" });
+                    const data = await res.json().catch(() => ({}));
+                    setCfgMsg(data.message || data.error || "");
+                    router.refresh();
+                  }}
+                >
+                  Purge Expired IDs
+                </button>
+              </>
             )}
           </div>
         </div>
