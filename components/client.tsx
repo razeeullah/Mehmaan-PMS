@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FolioModal, type FolioReservation } from "./folio-modal";
 import { WhatsAppModal } from "./whatsapp-modal";
+import { clearTenantOfflineStorage, getActiveOfflineContext, getOutbox, queueOfflineAction } from "@/lib/offline-store";
 
 async function postJson(url: string, body: unknown) {
   const res = await fetch(url, {
@@ -19,7 +20,22 @@ async function postJson(url: string, body: unknown) {
 export function LogoutButton() {
   const router = useRouter();
   return (
-    <button className="ghost" onClick={async () => { await postJson("/api/logout", {}); router.push("/login"); router.refresh(); }}>
+    <button
+      className="ghost"
+      onClick={async () => {
+        const ctx = getActiveOfflineContext();
+        if (ctx) {
+          const pending = getOutbox(ctx.hotelId, ctx.userId);
+          if (pending.length > 0 && !confirm(`You have ${pending.length} unsynced offline change(s). Logging out will wipe local cache and unsynced changes. Continue?`)) {
+            return;
+          }
+          clearTenantOfflineStorage(ctx.hotelId, ctx.userId);
+        }
+        await postJson("/api/logout", {});
+        router.push("/login");
+        router.refresh();
+      }}
+    >
       Log out
     </button>
   );
@@ -69,6 +85,12 @@ export function ReservationActions({
     if (action === "cancel" && !confirm(`Cancel booking for ${reservation.guest.name}?`)) return;
 
     setBusy(true); setErr("");
+    if (typeof navigator !== "undefined" && !navigator.onLine && (action === "checkin" || action === "checkout")) {
+      queueOfflineAction(action, `${reservation.guest.name} (Room ${reservation.room.number})`, { reservationId: reservation.id });
+      setErr("Queued offline — will sync automatically.");
+      setBusy(false);
+      return;
+    }
     try {
       await postJson(`/api/reservations/${reservation.id}/action`, { action });
       router.refresh();
@@ -120,6 +142,11 @@ export function HousekeepingButton({ id, current }: { id: string; current: strin
       disabled={busy}
       onClick={async () => {
         setBusy(true);
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          queueOfflineAction("housekeeping", `Room marked ${next}`, { roomId: id, status: next });
+          setBusy(false);
+          return;
+        }
         try { await postJson(`/api/rooms/${id}/housekeeping`, { status: next }); router.refresh(); }
         finally { setBusy(false); }
       }}

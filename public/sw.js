@@ -1,5 +1,5 @@
-const CACHE = "mehmaan-pms-v1";
-const SHELL = ["/", "/login", "/reservations", "/rooms", "/calendar", "/manifest.webmanifest", "/icon.svg"];
+const CACHE = "mehmaan-pms-v2";
+const SHELL = ["/", "/login", "/reservations", "/rooms", "/calendar", "/register", "/ota", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -26,6 +26,6 @@ self.addEventListener("fetch", (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(event.request).then((cached) => cached || caches.match("/")))
   );
 });

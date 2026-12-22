@@ -81,6 +81,15 @@ export type IcalBlock = {
   id: string; hotelId: string; roomTypeId: string; uid: string;
   checkIn: string; checkOut: string; summary: string; createdAt: string;
 };
+export type SyncIdempotency = {
+  idempotencyKey: string; hotelId: string; actionType: string;
+  resultJson: string; createdAt: string;
+};
+export type SyncConflict = {
+  id: string; hotelId: string; idempotencyKey: string; actionType: string;
+  summary: string; payloadJson: string; conflictReason: string;
+  existingReservationId: string | null; status: string; createdAt: string;
+};
 
 type D1Prepared = {
   bind: (...values: unknown[]) => D1Prepared;
@@ -200,6 +209,23 @@ const SCHEMA_STATEMENTS = [
     checkIn TEXT NOT NULL,
     checkOut TEXT NOT NULL,
     summary TEXT NOT NULL,
+    createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS SyncIdempotency (
+    idempotencyKey TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    actionType TEXT NOT NULL,
+    resultJson TEXT NOT NULL,
+    createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS SyncConflict (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    idempotencyKey TEXT NOT NULL,
+    actionType TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    payloadJson TEXT NOT NULL,
+    conflictReason TEXT NOT NULL,
+    existingReservationId TEXT,
+    status TEXT DEFAULT 'open',
     createdAt TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn)`,
   `CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut)`,
@@ -563,4 +589,20 @@ export const repo = {
       );
     }
   },
+
+  syncIdempotencyByKey: (hotelId: string, key: string) =>
+    one<SyncIdempotency>("SELECT * FROM SyncIdempotency WHERE hotelId = ? AND idempotencyKey = ?", hotelId, key),
+  insertSyncIdempotency: (s: SyncIdempotency) => run(
+    "INSERT OR IGNORE INTO SyncIdempotency (idempotencyKey,hotelId,actionType,resultJson,createdAt) VALUES (?,?,?,?,?)",
+    s.idempotencyKey, s.hotelId, s.actionType, s.resultJson, s.createdAt),
+
+  syncConflicts: (hotelId: string) =>
+    all<SyncConflict>("SELECT * FROM SyncConflict WHERE hotelId = ? AND status = 'open' ORDER BY createdAt DESC", hotelId),
+  syncConflictById: (hotelId: string, id: string) =>
+    one<SyncConflict>("SELECT * FROM SyncConflict WHERE hotelId = ? AND id = ?", hotelId, id),
+  insertSyncConflict: (c: SyncConflict) => run(
+    "INSERT INTO SyncConflict (id,hotelId,idempotencyKey,actionType,summary,payloadJson,conflictReason,existingReservationId,status,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?)",
+    c.id, c.hotelId, c.idempotencyKey, c.actionType, c.summary, c.payloadJson, c.conflictReason, c.existingReservationId, c.status, c.createdAt),
+  resolveSyncConflict: (hotelId: string, id: string) =>
+    run("UPDATE SyncConflict SET status = 'resolved' WHERE hotelId = ? AND id = ?", hotelId, id),
 };

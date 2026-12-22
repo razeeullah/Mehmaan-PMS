@@ -223,6 +223,27 @@ CREATE TABLE IF NOT EXISTS IcalBlock (
   createdAt TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS SyncIdempotency (
+  idempotencyKey TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  actionType TEXT NOT NULL,
+  resultJson TEXT NOT NULL,
+  createdAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS SyncConflict (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  idempotencyKey TEXT NOT NULL,
+  actionType TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  payloadJson TEXT NOT NULL,
+  conflictReason TEXT NOT NULL,
+  existingReservationId TEXT,
+  status TEXT DEFAULT 'open',
+  createdAt TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn);
 CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut);
 CREATE INDEX IF NOT EXISTS idx_charge_hotel ON FolioCharge(hotelId, reservationId);

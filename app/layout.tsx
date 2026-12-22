@@ -6,6 +6,7 @@ import { SidebarNav } from "@/components/nav";
 import { CookieBanner } from "@/components/cookie-banner";
 import { PropertySwitcher } from "@/components/property-switcher";
 import { PwaRegister } from "@/components/pwa-register";
+import { OfflineBar } from "@/components/offline-bar";
 
 export const metadata = {
   title: "Mehmaan PMS — Hotel Management for Pakistani Hotels",
@@ -52,7 +53,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <p>Installable PWA · PKR billing &amp; WhatsApp automation.</p>
             </div>
           </aside>
-          <main>{children}</main>
+          <main>
+            <OfflineBar hotelId={session.hotelId} userId={session.userId} userName={session.name} />
+            {children}
+          </main>
         </div>
         <CookieBanner />
         <PwaRegister />

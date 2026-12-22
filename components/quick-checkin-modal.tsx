@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { addDays, money, nightsBetween, validateGuestIdFormat } from "@/lib/core";
+import { queueOfflineAction } from "@/lib/offline-store";
 
 type QuickRoom = {
   id: string;
@@ -155,33 +156,43 @@ export function QuickCheckInButton({
     }
 
     setBusy(true); setErr("");
+    const payload = {
+      guestName,
+      phone,
+      checkIn,
+      checkOut,
+      roomId: chosenRoom.id,
+      roomTypeId: chosenRoom.roomTypeId,
+      guests: Number(guests) || 2,
+      source: "Walk-in",
+      idType,
+      idNumber: idNumber || undefined,
+      idConsent: consent,
+      nationality,
+      city,
+      vehicleNumber,
+      idOverrideReason: !idCheck.valid ? idOverrideReason : undefined,
+      existingGuestId: existingGuest?.id,
+      idImageData: idImageData || undefined,
+      advanceAmountRs: Number(advanceRs) || 0,
+      advanceMethod,
+      autoCheckIn,
+      sendSelfCheckIn: !autoCheckIn,
+    };
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      queueOfflineAction("walkin", `${guestName} · Room ${chosenRoom.number}`, payload);
+      setDoneResId("offline");
+      setDoneMsg(`Saved offline — ${guestName} (Room ${chosenRoom.number}) queued for sync.`);
+      setBusy(false);
+      return;
+    }
+
     try {
       const res = await fetch("/api/reservations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          guestName,
-          phone,
-          checkIn,
-          checkOut,
-          roomId: chosenRoom.id,
-          roomTypeId: chosenRoom.roomTypeId,
-          guests: Number(guests) || 2,
-          source: "Walk-in",
-          idType,
-          idNumber: idNumber || undefined,
-          idConsent: consent,
-          nationality,
-          city,
-          vehicleNumber,
-          idOverrideReason: !idCheck.valid ? idOverrideReason : undefined,
-          existingGuestId: existingGuest?.id,
-          idImageData: idImageData || undefined,
-          advanceAmountRs: Number(advanceRs) || 0,
-          advanceMethod,
-          autoCheckIn,
-          sendSelfCheckIn: !autoCheckIn,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Check-in failed.");

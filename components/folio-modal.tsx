@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { addDays, folioTotals, money, nightsBetween } from "@/lib/core";
 import { WhatsAppModal } from "./whatsapp-modal";
+import { queueOfflineAction } from "@/lib/offline-store";
 
 export type FolioReservation = {
   id: string;
@@ -159,6 +160,10 @@ export function FolioModal({
 
   async function handleRefund(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setErr("Ye kaam internet anay par hoga (Refunds require online verification).");
+      return;
+    }
     setBusy(true); setErr(""); setMsg("");
     const fd = new FormData(e.currentTarget);
     try {
@@ -198,6 +203,22 @@ export function FolioModal({
     setBusy(true); setMsg(""); setErr("");
     const form = e.currentTarget;
     const fd = new FormData(form);
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      if (kind === "discount") {
+        setErr("Ye kaam internet anay par hoga (Discounts require online verification).");
+        setBusy(false);
+        return;
+      }
+      queueOfflineAction(
+        kind === "charge" ? "folio_charge" : "folio_payment",
+        `${reservation.guest.name} Rs ${fd.get("amount")} (${kind === "charge" ? fd.get("label") : fd.get("method")})`,
+        { reservationId: reservation.id, label: fd.get("label"), method: fd.get("method"), amount: Number(fd.get("amount")) }
+      );
+      setMsg("Queued offline — will sync when internet returns.");
+      form.reset();
+      setBusy(false);
+      return;
+    }
     try {
       await postJson(`/api/reservations/${reservation.id}/folio`, {
         kind,
