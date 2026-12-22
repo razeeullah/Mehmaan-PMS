@@ -16,7 +16,8 @@ export type Hotel = {
   whatsappTemplates?: string | null; otaInboundToken?: string | null;
   otaCommissionsJson?: string | null; taxConfigJson?: string | null;
   businessDate?: string | null; nightAuditConfigJson?: string | null;
-  waAutomationEnabled?: number; waHoldMinutes?: number; waPhoneNumberId?: string | null; createdAt: string;
+  waAutomationEnabled?: number; waHoldMinutes?: number; waPhoneNumberId?: string | null;
+  directBookConfigJson?: string | null; createdAt: string;
 };
 export type User = { id: string; hotelId: string; name: string; email: string; passwordHash: string; role: string };
 export type RoomType = {
@@ -100,6 +101,22 @@ export type WhatsAppHold = {
   roomTypeId: string; roomId: string; checkIn: string; checkOut: string;
   guests: number; totalPaisa: number; depositAmountPaisa: number;
   status: string; expiresAt: string; reservationId?: string | null; createdAt: string;
+};
+export type PromoCode = {
+  id: string; hotelId: string; code: string; discountType: string; value: number;
+  validFrom?: string | null; validTo?: string | null; roomTypeId?: string | null;
+  maxUses: number; usedCount: number; active: number; createdAt: string;
+};
+export type DirectHold = {
+  id: string; hotelId: string; roomTypeId: string; roomId: string;
+  checkIn: string; checkOut: string; guests: number;
+  promoCode?: string | null; packageId?: string | null;
+  totalPaisa: number; depositPaisa: number; expiresAt: string; status: string; createdAt: string;
+};
+export type AbandonedBooking = {
+  id: string; hotelId: string; guestName?: string | null; phone: string;
+  checkIn: string; checkOut: string; roomTypeId?: string | null;
+  consent: number; status: string; createdAt: string;
 };
 export type UserHotel = { userId: string; hotelId: string; role: string };
 export type TrialLead = {
@@ -353,6 +370,46 @@ const SCHEMA_STATEMENTS = [
     expiresAt TEXT NOT NULL,
     reservationId TEXT,
     createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS PromoCode (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    code TEXT NOT NULL,
+    discountType TEXT NOT NULL,
+    value INTEGER NOT NULL,
+    validFrom TEXT,
+    validTo TEXT,
+    roomTypeId TEXT,
+    maxUses INTEGER DEFAULT 100,
+    usedCount INTEGER DEFAULT 0,
+    active INTEGER DEFAULT 1,
+    createdAt TEXT NOT NULL,
+    UNIQUE(hotelId, code))`,
+  `CREATE TABLE IF NOT EXISTS DirectHold (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    roomTypeId TEXT NOT NULL REFERENCES RoomType(id),
+    roomId TEXT NOT NULL REFERENCES Room(id),
+    checkIn TEXT NOT NULL,
+    checkOut TEXT NOT NULL,
+    guests INTEGER DEFAULT 2,
+    promoCode TEXT,
+    packageId TEXT,
+    totalPaisa INTEGER NOT NULL,
+    depositPaisa INTEGER DEFAULT 0,
+    expiresAt TEXT NOT NULL,
+    status TEXT DEFAULT 'active',
+    createdAt TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS AbandonedBooking (
+    id TEXT PRIMARY KEY,
+    hotelId TEXT NOT NULL REFERENCES Hotel(id),
+    guestName TEXT,
+    phone TEXT NOT NULL,
+    checkIn TEXT NOT NULL,
+    checkOut TEXT NOT NULL,
+    roomTypeId TEXT,
+    consent INTEGER DEFAULT 0,
+    status TEXT DEFAULT 'abandoned',
+    createdAt TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_res_hotel ON Reservation(hotelId, checkIn)`,
   `CREATE INDEX IF NOT EXISTS idx_res_room ON Reservation(roomId, checkIn, checkOut)`,
   `CREATE INDEX IF NOT EXISTS idx_charge_hotel ON FolioCharge(hotelId, reservationId)`,
@@ -408,6 +465,10 @@ async function ensureD1Schema(d1: D1Database) {
     await ensureD1Col("Hotel", "waAutomationEnabled", "INTEGER DEFAULT 1");
     await ensureD1Col("Hotel", "waHoldMinutes", "INTEGER DEFAULT 120");
     await ensureD1Col("Hotel", "waPhoneNumberId", "TEXT");
+    await ensureD1Col("Hotel", "directBookConfigJson", "TEXT");
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("PromoCode"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("DirectHold"))!).run();
+    await d1.prepare(SCHEMA_STATEMENTS.find((s) => s.includes("AbandonedBooking"))!).run();
     await ensureD1Col("WhatsAppLog", "externalMessageId", "TEXT");
     await ensureD1Col("WhatsAppLog", "needsApproval", "INTEGER DEFAULT 0");
     await ensureD1Col("WhatsAppLog", "approvedBy", "TEXT");
@@ -490,6 +551,7 @@ function getNodeDb(): NodeSqliteDb {
   ensureColumn("Hotel", "waAutomationEnabled", "INTEGER DEFAULT 1");
   ensureColumn("Hotel", "waHoldMinutes", "INTEGER DEFAULT 120");
   ensureColumn("Hotel", "waPhoneNumberId", "TEXT");
+  ensureColumn("Hotel", "directBookConfigJson", "TEXT");
   ensureColumn("WhatsAppLog", "externalMessageId", "TEXT");
   ensureColumn("WhatsAppLog", "needsApproval", "INTEGER DEFAULT 0");
   ensureColumn("WhatsAppLog", "approvedBy", "TEXT");
@@ -729,6 +791,37 @@ export const repo = {
     reservationId !== undefined
       ? run("UPDATE WhatsAppHold SET status = ?, reservationId = ? WHERE hotelId = ? AND id = ?", status, reservationId, hotelId, id)
       : run("UPDATE WhatsAppHold SET status = ? WHERE hotelId = ? AND id = ?", status, hotelId, id),
+
+  setDirectBookConfig: (id: string, json: string) =>
+    run("UPDATE Hotel SET directBookConfigJson = ? WHERE id = ?", json, id),
+
+  promoCodes: (hotelId: string) =>
+    all<PromoCode>("SELECT * FROM PromoCode WHERE hotelId = ? ORDER BY createdAt DESC", hotelId),
+  promoByCode: (hotelId: string, code: string) =>
+    one<PromoCode>("SELECT * FROM PromoCode WHERE hotelId = ? AND UPPER(code) = UPPER(?)", hotelId, code),
+  insertPromo: (p: PromoCode) => run(
+    "INSERT INTO PromoCode (id,hotelId,code,discountType,value,validFrom,validTo,roomTypeId,maxUses,usedCount,active,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+    p.id, p.hotelId, p.code.toUpperCase(), p.discountType, p.value, p.validFrom ?? null, p.validTo ?? null, p.roomTypeId ?? null, p.maxUses, p.usedCount, p.active, p.createdAt),
+  incrementPromoUse: (hotelId: string, id: string) =>
+    run("UPDATE PromoCode SET usedCount = usedCount + 1 WHERE hotelId = ? AND id = ?", hotelId, id),
+
+  directHolds: (hotelId: string) =>
+    all<DirectHold>("SELECT * FROM DirectHold WHERE hotelId = ? ORDER BY createdAt DESC LIMIT 100", hotelId),
+  directHoldById: (hotelId: string, id: string) =>
+    one<DirectHold>("SELECT * FROM DirectHold WHERE hotelId = ? AND id = ?", hotelId, id),
+  insertDirectHold: (h: DirectHold) => run(
+    "INSERT INTO DirectHold (id,hotelId,roomTypeId,roomId,checkIn,checkOut,guests,promoCode,packageId,totalPaisa,depositPaisa,expiresAt,status,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    h.id, h.hotelId, h.roomTypeId, h.roomId, h.checkIn, h.checkOut, h.guests, h.promoCode ?? null, h.packageId ?? null, h.totalPaisa, h.depositPaisa, h.expiresAt, h.status, h.createdAt),
+  updateDirectHoldStatus: (hotelId: string, id: string, status: string) =>
+    run("UPDATE DirectHold SET status = ? WHERE hotelId = ? AND id = ?", status, hotelId, id),
+
+  abandonedBookings: (hotelId: string) =>
+    all<AbandonedBooking>("SELECT * FROM AbandonedBooking WHERE hotelId = ? AND consent = 1 ORDER BY createdAt DESC LIMIT 50", hotelId),
+  insertAbandonedBooking: (a: AbandonedBooking) => run(
+    "INSERT INTO AbandonedBooking (id,hotelId,guestName,phone,checkIn,checkOut,roomTypeId,consent,status,createdAt) VALUES (?,?,?,?,?,?,?,?,?,?)",
+    a.id, a.hotelId, a.guestName ?? null, a.phone, a.checkIn, a.checkOut, a.roomTypeId ?? null, a.consent, a.status, a.createdAt),
+  updateAbandonedStatus: (hotelId: string, id: string, status: string) =>
+    run("UPDATE AbandonedBooking SET status = ? WHERE hotelId = ? AND id = ?", status, hotelId, id),
 
   insertTrialLead: (l: TrialLead) => run(
     "INSERT INTO TrialLead (id,name,hotelName,rooms,city,whatsapp,createdAt) VALUES (?,?,?,?,?,?,?)",

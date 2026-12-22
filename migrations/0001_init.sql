@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS Hotel (
   waAutomationEnabled INTEGER DEFAULT 1,
   waHoldMinutes INTEGER DEFAULT 120,
   waPhoneNumberId TEXT,
+  directBookConfigJson TEXT,
   createdAt TEXT NOT NULL
 );
 
@@ -297,6 +298,52 @@ CREATE TABLE IF NOT EXISTS WhatsAppHold (
   status TEXT DEFAULT 'active',
   expiresAt TEXT NOT NULL,
   reservationId TEXT,
+  createdAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS PromoCode (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  code TEXT NOT NULL,
+  discountType TEXT NOT NULL,
+  value INTEGER NOT NULL,
+  validFrom TEXT,
+  validTo TEXT,
+  roomTypeId TEXT,
+  maxUses INTEGER DEFAULT 100,
+  usedCount INTEGER DEFAULT 0,
+  active INTEGER DEFAULT 1,
+  createdAt TEXT NOT NULL,
+  UNIQUE(hotelId, code)
+);
+
+CREATE TABLE IF NOT EXISTS DirectHold (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  roomTypeId TEXT NOT NULL REFERENCES RoomType(id),
+  roomId TEXT NOT NULL REFERENCES Room(id),
+  checkIn TEXT NOT NULL,
+  checkOut TEXT NOT NULL,
+  guests INTEGER DEFAULT 2,
+  promoCode TEXT,
+  packageId TEXT,
+  totalPaisa INTEGER NOT NULL,
+  depositPaisa INTEGER DEFAULT 0,
+  expiresAt TEXT NOT NULL,
+  status TEXT DEFAULT 'active',
+  createdAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS AbandonedBooking (
+  id TEXT PRIMARY KEY,
+  hotelId TEXT NOT NULL REFERENCES Hotel(id),
+  guestName TEXT,
+  phone TEXT NOT NULL,
+  checkIn TEXT NOT NULL,
+  checkOut TEXT NOT NULL,
+  roomTypeId TEXT,
+  consent INTEGER DEFAULT 0,
+  status TEXT DEFAULT 'abandoned',
   createdAt TEXT NOT NULL
 );
 
